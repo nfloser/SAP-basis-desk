@@ -342,7 +342,10 @@ CLASS lcl_assignments IMPLEMENTATION.
         lv_max = 30.
       WHEN 2.
         lv_max = 28.
-        IF lv_year MOD 400 = 0 OR ( lv_year MOD 4 = 0 AND lv_year MOD 100 <> 0 ).
+        DATA(lv_mod400) = lv_year MOD 400.
+        DATA(lv_mod100) = lv_year MOD 100.
+        DATA(lv_mod4) = lv_year MOD 4.
+        IF lv_mod400 = 0 OR ( lv_mod4 = 0 AND lv_mod100 <> 0 ).
           lv_max = 29.
         ENDIF.
       WHEN OTHERS.
@@ -400,6 +403,8 @@ CLASS ltc_assignments DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HAR
     METHODS origins_preserved FOR TESTING.
     METHODS inclusive_dates FOR TESTING.
     METHODS invalid_dates FOR TESTING.
+    METHODS invalid_endpoints FOR TESTING.
+    METHODS empty_assignments FOR TESTING.
     METHODS missing_role FOR TESTING.
     METHODS client_zero FOR TESTING.
 ENDCLASS.
@@ -413,6 +418,9 @@ CLASS ltc_assignments IMPLEMENTATION.
       iv_as_of = '20260101' iv_role = 'DEMO_READER' ).
     cl_abap_unit_assert=>assert_equals( act = lines( lt_rows ) exp = 4 ).
     cl_abap_unit_assert=>assert_equals( act = lt_rows[ 3 ]-validity exp = 'EXPIRED' ).
+    LOOP AT lt_rows INTO DATA(ls_row).
+      cl_abap_unit_assert=>assert_equals( act = ls_row-role_status exp = 'OK' ).
+    ENDLOOP.
   ENDMETHOD.
 
   METHOD scope_isolation.
@@ -485,6 +493,25 @@ CLASS ltc_assignments IMPLEMENTATION.
     lt_rows = lcl_assignments=>find(
       it_roles = VALUE #( ) it_assignments = lt_assignments iv_as_of = '00000000' ).
     cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-validity exp = 'BAD_KEY_DATE' ).
+  ENDMETHOD.
+
+  METHOD invalid_endpoints.
+    DATA(lt_rows) = lcl_assignments=>find(
+      it_roles = VALUE #( )
+      it_assignments = VALUE #(
+        ( user_name = 'DEMO_USER01' valid_from = '00000000' valid_to = '99991231' )
+        ( user_name = 'DEMO_USER02' valid_from = '20260101' valid_to = '20260230' )
+        ( user_name = 'DEMO_USER03' valid_from = '20260101' valid_to = '20260101' ) )
+      iv_as_of = '20260101' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-validity exp = 'INVALID' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 2 ]-validity exp = 'INVALID' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 3 ]-validity exp = 'ACTIVE' ).
+  ENDMETHOD.
+
+  METHOD empty_assignments.
+    cl_abap_unit_assert=>assert_initial( lcl_assignments=>find(
+      it_roles = VALUE #( ) it_assignments = VALUE #( )
+      iv_as_of = '20260101' iv_role = 'DEMO_READER' ) ).
   ENDMETHOD.
 
   METHOD missing_role.
