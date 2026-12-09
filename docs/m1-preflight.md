@@ -34,8 +34,9 @@ Run ZBD_M1_PROBE in SE38:
 | P04 | P_MISS | Zero rows, no other role shown |
 | P05 | Back, rerun P_ALL | Same five rows, no error or stale display |
 | P06 | Export P_ALL (if allowed) | Five synthetic rows; no customer data |
+| P07 | P_ZERO | Zero rows for explicit DEV/000; must not behave like an omitted client filter |
 
-The probe compares observed row count to the expected count and uses the canonical ALV class. Still check identity, contents, Back and export manually. An empty ALV may have release-specific behavior; capture it. No actual SAP verification is implied by CI.
+The probe compares the complete ordered result with explicit expected fixture rows, including system, client, role and kind, before calling the canonical ALV class. P_ZERO protects against interpreting numeric-text client 000 as an omitted parameter. The expected rows are a test oracle, not another implementation of search. Check the displayed contents, Back and export manually. An empty ALV may have release-specific behavior; capture it. No actual SAP verification is implied by CI.
 
 ## 2. Continue with required M1 acceptance
 
@@ -64,13 +65,24 @@ Source inspection identified the following high-risk standard dependencies that 
 
 | Source | Inspect locally | Runtime evidence |
 | --- | --- | --- |
-| [Shared SALV](../src/zcl_bd_alv.clas.abap) | CL_SALV_TABLE factory/display, display settings/functions/columns; LVC_TITLE | P01–P06 |
+| [Shared SALV](../src/zcl_bd_alv.clas.abap) | CL_SALV_TABLE factory/display, display settings/functions/columns; LVC_TITLE | P01–P07 |
 | [Native explorer](../src/zcl_bd_gui_explorer.clas.abap) | CL_GUI_SIMPLE_TREE constructor, ADD_NODES, SET_REGISTERED_EVENTS and node double-click/context-menu events; MTREESNODE and CNTL_SIMPLE_EVENTS | A14 tree filtering and lifecycle |
 | [Native explorer](../src/zcl_bd_gui_explorer.clas.abap) | CL_GUI_TOOLBAR ADD_BUTTON, DELETE_ALL_BUTTONS, FUNCTION_SELECTED event; UI_FUNC, ICONQUICK; splitter container row/column sizing and CL_GUI_CFW FLUSH | A15/A16, resize, return and re-entry |
 | [Drag adapter](../src/zcl_bd_gui_drag.clas.abap) | CL_DRAGDROP ADD and GET_HANDLE, ON_DRAG/ON_DROP event payload and MTREESNODE-DRAGDROPID | A18, later acceptance |
 | [Basket view](../src/zcl_bd_gui_basket.clas.abap) | CL_CTMENU ADD_FUNCTION, POPUP_GET_VALUES with SVAL, CL_SALV_TABLE SET_SCREEN_POPUP and REFRESH | A17/A19/A22/A23, later acceptance |
 
 All signatures and runtime checks are currently unconfirmed. Keep an actual error attached to a specific remediation issue; don't remove controls or broaden permissions merely to get a green result. Verify the flat fallback independently if the native UI is unsupported.
+
+## Public API documentation cross-check (not installed-release evidence)
+
+The public SAP Help documents the Simple Tree double-click/context-menu event family, `ADD_NODES` with its parent/relationship and drag/drop fields, and the Toolbar `FUNCTION_SELECTED` event and `ADD_BUTTON` method. These are useful references for the local signature checks above, not proof of the installed API or actual GUI behavior:
+
+- [SAP Help — Events of the Simple Tree (7.31)](https://help.sap.com/docs/SAP_NETWEAVER_731_BW_ABAP/70396d7dec4c4f19b9ca3b2e47559d12/4d8314ae664314aee10000000a42189c.html?version=7.31.30)
+- [SAP Help — add_nodes (7.01)](https://help.sap.com/docs/SAP_NETWEAVER_701/6f42a41b6c4b10149b75a7da3b0b1ff5/4d8095967c702c5ce10000000a42189c.html?locale=en-US&state=PRODUCTION&version=7.01.26)
+- [SAP Help — Toolbar events](https://help.sap.com/docs/ABAP_PLATFORM_NEW/70396d7dec4c4f19b9ca3b2e47559d12/4d803c7f095114afe10000000a42189c.html)
+- [SAP Help — add_button](https://help.sap.com/saphelp_gbt10/helpdata/en/4d/7c45b819a00f88e10000000a42189b/content.htm?no_cache=true)
+
+Review priority: initial control construction and cleanup after partial initialization; event registration and callback signatures; empty table behavior and return/re-entry. The error branch immediately after the outer splitter constructor in the current explorer returns before explicit cleanup. Whether a failed constructor leaves frontend resources in this environment needs native testing. Record the exact behavior if reproducible; do not mark it as a confirmed runtime defect. The flat SALV preflight does not exercise any of these GUI paths.
 
 ## Evidence template
 
