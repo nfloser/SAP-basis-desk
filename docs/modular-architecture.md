@@ -46,3 +46,5 @@ ZCL_BD_CHANGE_BASKET owns session-local staging and aggregate preview; ZCL_BD_GU
 ZCL_BD_DETAIL_COMPARE compares the stored detail sets; activate after role detail and before GUI explorer. GUI orchestrates only.
 
 ZCL_BD_NAVIGATION owns bounded history and favorites; activate after role workspace and before GUI explorer. No frontend or persistence dependencies in the model.
+
+ZCL_BD_DROP_SELECTION is a pure pending-selection model; ZCL_BD_DRAG_PAYLOAD carries typed session identity; ZCL_BD_GUI_DRAG binds native events. Activate after role workspace/landscape and before GUI explorer. No drag event directly stages or executes a change.

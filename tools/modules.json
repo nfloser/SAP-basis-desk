@@ -66,6 +66,24 @@
     "tests": true
   },
   {
+    "local": "lcl_drop_selection",
+    "global": "zcl_bd_drop_selection",
+    "optional": true,
+    "tests": true
+  },
+  {
+    "local": "lcl_drag_payload",
+    "global": "zcl_bd_drag_payload",
+    "optional": true,
+    "tests": false
+  },
+  {
+    "local": "lcl_gui_drag",
+    "global": "zcl_bd_gui_drag",
+    "optional": true,
+    "tests": false
+  },
+  {
     "local": "lcl_explorer",
     "global": "zcl_bd_gui_explorer",
     "optional": true,

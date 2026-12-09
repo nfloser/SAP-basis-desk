@@ -33,3 +33,5 @@ The portable source is generated from the canonical global repository objects an
 13. Test the [open-role workspace](open-role-workspace.md), toolbar selection, close, two-role inspection and reset. Actual native toolbar behavior is unverified.
 
 14. Verify [change basket](change-basket.md) staging, cancellation, collision handling and removal in the approved GUI sandbox.
+
+15. Test [drag-and-drop staging](drag-drop.md) and fallback on the installed GUI; no actual change is executed.
