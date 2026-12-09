@@ -66,7 +66,8 @@ CLASS zcl_bd_basket_review IMPLEMENTATION.
         RETURN.
       ENDIF.
       DATA lv_seq TYPE i.
-      CLEAR lv_seq.
+      DATA lv_gate TYPE i.
+      CLEAR: lv_seq, lv_gate.
       LOOP AT it_preview INTO DATA(ls_row) WHERE item_id = ls_item-item_id.
         lv_seq = lv_seq + 1.
         IF ls_row-step_no <> lv_seq
@@ -77,11 +78,64 @@ CLASS zcl_bd_basket_review IMPLEMENTATION.
                 AND ls_row-status <> 'MANUAL_GATE' ).
           RETURN.
         ENDIF.
-        IF lv_seq = 1 AND ( ls_row-action <> 'COPY_ROLE' OR ls_row-status <> 'PREVIEW' ).
-          RETURN.
-        ENDIF.
+        CASE ls_row-action.
+          WHEN 'COPY_ROLE'.
+            IF lv_gate <> 0 OR ls_row-status <> 'PREVIEW'
+               OR ls_row-object_name <> ls_item-new_role.
+              RETURN.
+            ENDIF.
+            lv_gate = 1.
+          WHEN 'GENERATE_PROFILE'.
+            IF lv_gate <> 1 OR ls_row-status <> 'MANUAL_GATE'
+               OR ls_row-object_name <> ls_item-new_role.
+              RETURN.
+            ENDIF.
+            lv_gate = 2.
+          WHEN 'ADD_MEMBERSHIP' OR 'ADD_DIRECT'.
+            IF lv_gate <> 2 OR ls_row-status <> 'PREVIEW'.
+              RETURN.
+            ENDIF.
+          WHEN 'REVIEW_INHERITED' OR 'REVIEW_HISTORY'.
+            IF lv_gate <> 2 OR ls_row-status <> 'REVIEW'.
+              RETURN.
+            ENDIF.
+          WHEN 'VERIFY_NEW'.
+            IF lv_gate <> 2 OR ls_row-status <> 'MANUAL_GATE'.
+              RETURN.
+            ENDIF.
+            lv_gate = 3.
+          WHEN 'CTS_CREATE_VERIFY'.
+            IF lv_gate <> 3 OR ls_row-status <> 'MANUAL_GATE'.
+              RETURN.
+            ENDIF.
+            lv_gate = 4.
+          WHEN 'CTS_DELETE_PREPARE'.
+            IF lv_gate <> 4 OR ls_row-status <> 'MANUAL_GATE'.
+              RETURN.
+            ENDIF.
+            lv_gate = 5.
+          WHEN 'RETIRE_OLD_LINKS'.
+            IF lv_gate <> 5 OR ls_row-status <> 'MANUAL_GATE'
+               OR ls_row-object_name <> ls_item-old_role.
+              RETURN.
+            ENDIF.
+            lv_gate = 6.
+          WHEN 'DELETE_OLD_ROLE'.
+            IF lv_gate <> 6 OR ls_row-status <> 'MANUAL_GATE'
+               OR ls_row-object_name <> ls_item-old_role.
+              RETURN.
+            ENDIF.
+            lv_gate = 7.
+          WHEN 'CTS_DELETE_VERIFY'.
+            IF lv_gate <> 7 OR ls_row-status <> 'MANUAL_GATE'.
+              RETURN.
+            ENDIF.
+            lv_gate = 8.
+          WHEN OTHERS.
+            RETURN.
+        ENDCASE.
       ENDLOOP.
-      IF lv_seq = 0.
+      IF lv_gate <> 8.
         RETURN.
       ENDIF.
     ENDLOOP.
@@ -99,7 +153,8 @@ CLASS zcl_bd_basket_review IMPLEMENTATION.
 
   METHOD submit.
     sync( it_items = it_items it_preview = it_preview ).
-    IF mv_revision > 0 AND mt_items = it_items AND mt_preview = it_preview.
+    IF mv_revision > 0 AND mv_state <> 'STALE'
+       AND mt_items = it_items AND mt_preview = it_preview.
       record( iv_actor = zcl_bd_demo_audit=>c_author iv_kind = 'REFUSED'
         iv_reason = 'Identical revision already submitted' ).
       RETURN.

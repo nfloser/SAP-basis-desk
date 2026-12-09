@@ -17,6 +17,10 @@ CLASS ltc_basket_review DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL H
     METHODS duplicate_submit FOR TESTING.
     METHODS empty_submit FOR TESTING.
     METHODS decision_before_submit FOR TESTING.
+    METHODS missing_gate FOR TESTING.
+    METHODS wrong_gate_status FOR TESTING.
+    METHODS unknown_action FOR TESTING.
+    METHODS resubmit_after_revert FOR TESTING.
     METHODS decide IMPORTING iv_actor TYPE zcl_bd_demo_audit=>ty_actor DEFAULT 'DEMO_REVIEW'
                              iv_decision TYPE c DEFAULT 'A'
                    RETURNING VALUE(rv_ok) TYPE abap_bool.
@@ -108,6 +112,27 @@ CLASS ltc_basket_review IMPLEMENTATION.
   METHOD empty_submit.
     cl_abap_unit_assert=>assert_initial( mo_review->submit( it_items = VALUE #( ) it_preview = VALUE #( ) ) ).
     cl_abap_unit_assert=>assert_equals( act = mo_review->state( ) exp = 'BLOCKED' ).
+  ENDMETHOD.
+  METHOD missing_gate.
+    DELETE mt_rows WHERE item_id = 1 AND action = 'CTS_DELETE_VERIFY'.
+    cl_abap_unit_assert=>assert_initial( mo_review->submit( it_items = mt_items it_preview = mt_rows ) ).
+  ENDMETHOD.
+  METHOD wrong_gate_status.
+    mt_rows[ item_id = 1 action = 'CTS_DELETE_PREPARE' ]-status = 'PREVIEW'.
+    cl_abap_unit_assert=>assert_initial( mo_review->submit( it_items = mt_items it_preview = mt_rows ) ).
+  ENDMETHOD.
+  METHOD unknown_action.
+    mt_rows[ item_id = 1 action = 'ADD_MEMBERSHIP' ]-action = 'UNKNOWN'.
+    cl_abap_unit_assert=>assert_initial( mo_review->submit( it_items = mt_items it_preview = mt_rows ) ).
+  ENDMETHOD.
+  METHOD resubmit_after_revert.
+    mo_review->submit( it_items = mt_items it_preview = mt_rows ).
+    DATA(lt_changed) = mt_rows.
+    lt_changed[ 1 ]-note = 'Modified'.
+    mo_review->sync( it_items = mt_items it_preview = lt_changed ).
+    cl_abap_unit_assert=>assert_equals( act = mo_review->state( ) exp = 'STALE' ).
+    cl_abap_unit_assert=>assert_equals( act = mo_review->submit( it_items = mt_items it_preview = mt_rows ) exp = abap_true ).
+    cl_abap_unit_assert=>assert_equals( act = mo_review->state( ) exp = 'OPEN' ).
   ENDMETHOD.
   METHOD decision_before_submit.
     cl_abap_unit_assert=>assert_initial( decide( ) ).
