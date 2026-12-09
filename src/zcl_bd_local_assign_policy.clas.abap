@@ -13,6 +13,9 @@ CLASS zcl_bd_local_assign_policy DEFINITION PUBLIC FINAL CREATE PUBLIC.
            ty_raw_rows TYPE STANDARD TABLE OF ty_raw WITH EMPTY KEY.
     CLASS-METHODS valid_query IMPORTING is_query TYPE zif_bd_assignment_reader=>ty_query
                               RETURNING VALUE(rv_valid) TYPE abap_bool.
+    CLASS-METHODS group_is_usable IMPORTING iv_group TYPE c
+                                             iv_subrc TYPE i
+                                    RETURNING VALUE(rv_valid) TYPE abap_bool.
     CLASS-METHODS map_rows IMPORTING is_query TYPE zif_bd_assignment_reader=>ty_query
                                      it_rows TYPE ty_raw_rows
                            RETURNING VALUE(rs_result) TYPE zif_bd_assignment_reader=>ty_result.
@@ -25,6 +28,11 @@ CLASS zcl_bd_local_assign_policy IMPLEMENTATION.
       AND is_query-user_name IS NOT INITIAL
       AND is_query-user_name NA '*+?'
       AND zcl_bd_assignments=>valid_date( is_query-key_date ) = abap_true ).
+  ENDMETHOD.
+
+  METHOD group_is_usable.
+    rv_valid = xsdbool( iv_subrc = 0 AND iv_group IS NOT INITIAL
+      AND iv_group NA '*+?' ).
   ENDMETHOD.
 
   METHOD map_rows.

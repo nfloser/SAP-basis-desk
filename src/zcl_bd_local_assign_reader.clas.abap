@@ -58,7 +58,8 @@ CLASS zcl_bd_local_assign_reader IMPLEMENTATION.
         DATA lv_group TYPE usr02-class.
         SELECT SINGLE class FROM usr02 INTO lv_group
           WHERE bname = is_query-user_name.
-        IF sy-subrc <> 0 OR lv_group IS INITIAL.
+        IF zcl_bd_local_assign_policy=>group_is_usable(
+             iv_group = lv_group iv_subrc = sy-subrc ) = abap_false.
           rs_result-status = zif_bd_role_reader=>c_denied.
           RETURN.
         ENDIF.

@@ -41,7 +41,7 @@ def main():
     assert live_classes <= {m["global"] for m in modules if m["optional"]}
     live_reference = re.compile(r"\b(?:" + "|".join(sorted(live_classes)) + r"|zif_bd_membership_reader|zif_bd_assignment_reader)\b", re.I)
     for path in SRC.glob("*.abap"):
-        if path.name.startswith(tuple(name + "." for name in live_classes | {"zif_bd_membership_reader"})):
+        if path.name.startswith(tuple(name + "." for name in live_classes | {"zif_bd_membership_reader", "zif_bd_assignment_reader"})):
             continue
         assert not live_reference.search(path.read_text(encoding="utf-8")), (
             f"Unexpected live-reader dependency in {path.name}"

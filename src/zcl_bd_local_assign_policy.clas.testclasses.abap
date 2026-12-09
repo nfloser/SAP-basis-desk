@@ -14,6 +14,9 @@ CLASS ltc_local_assign_policy DEFINITION FINAL FOR TESTING DURATION SHORT RISK L
     METHODS invalid_query FOR TESTING.
     METHODS zero_client FOR TESTING.
     METHODS overflow FOR TESTING.
+    METHODS group_guard FOR TESTING.
+    METHODS missing_user FOR TESTING.
+    METHODS blank_user_query FOR TESTING.
 ENDCLASS.
 
 CLASS ltc_local_assign_policy IMPLEMENTATION.
@@ -91,6 +94,25 @@ CLASS ltc_local_assign_policy IMPLEMENTATION.
     DATA(ls_result) = zcl_bd_local_assign_policy=>map_rows( is_query = ms_query it_rows = VALUE #(
       ( role_name = 'DEMO_READER' user_name = 'DEMO_USER01' valid_from = '20250101' valid_to = '99991231' ) ) ).
     cl_abap_unit_assert=>assert_equals( act = ls_result-rows[ 1 ]-client_id exp = '000' ).
+  ENDMETHOD.
+  METHOD group_guard.
+    cl_abap_unit_assert=>assert_equals(
+      act = zcl_bd_local_assign_policy=>group_is_usable( iv_group = 'DEMO' iv_subrc = 0 )
+      exp = abap_true ).
+    cl_abap_unit_assert=>assert_initial(
+      zcl_bd_local_assign_policy=>group_is_usable( iv_group = space iv_subrc = 0 ) ).
+    cl_abap_unit_assert=>assert_initial(
+      zcl_bd_local_assign_policy=>group_is_usable( iv_group = '*' iv_subrc = 0 ) ).
+  ENDMETHOD.
+  METHOD missing_user.
+    cl_abap_unit_assert=>assert_initial(
+      zcl_bd_local_assign_policy=>group_is_usable( iv_group = 'DEMO' iv_subrc = 4 ) ).
+  ENDMETHOD.
+  METHOD blank_user_query.
+    CLEAR ms_query-user_name.
+    DATA(ls_result) = zcl_bd_local_assign_policy=>map_rows( is_query = ms_query it_rows = VALUE #( ) ).
+    cl_abap_unit_assert=>assert_equals( act = ls_result-status exp = 'INVALID' ).
+    cl_abap_unit_assert=>assert_initial( ls_result-rows ).
   ENDMETHOD.
   METHOD overflow.
     DATA lt_raw TYPE zcl_bd_local_assign_policy=>ty_raw_rows.
