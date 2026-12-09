@@ -24,6 +24,8 @@ CLASS zcl_bd_gui_basket DEFINITION PUBLIC FINAL CREATE PUBLIC.
     DATA mt_links TYPE zif_bd_types=>ty_memberships.
     DATA mt_assign TYPE zif_bd_types=>ty_assignments.
     DATA mv_date TYPE d.
+    DATA mv_show_revision TYPE i.
+    METHODS choose_revision.
     METHODS refresh.
 ENDCLASS.
 CLASS zcl_bd_gui_basket IMPLEMENTATION.
@@ -60,6 +62,10 @@ CLASS zcl_bd_gui_basket IMPLEMENTATION.
     ENDTRY.
   ENDMETHOD.
   METHOD stage.
+    IF mv_show_revision <> 0.
+      MESSAGE 'Return to current preview before changing the basket' TYPE 'S' DISPLAY LIKE 'W'.
+      RETURN.
+    ENDIF.
     IF mo_basket IS NOT BOUND OR is_role-role_kind <> 'SINGLE'.
       MESSAGE 'Select a single role for simulated migration' TYPE 'S' DISPLAY LIKE 'W'.
       RETURN.
@@ -90,6 +96,10 @@ CLASS zcl_bd_gui_basket IMPLEMENTATION.
     refresh( ).
   ENDMETHOD.
   METHOD remove.
+    IF mv_show_revision <> 0.
+      MESSAGE 'Return to current preview before changing the basket' TYPE 'S' DISPLAY LIKE 'W'.
+      RETURN.
+    ENDIF.
     IF mo_basket IS BOUND.
       IF mo_basket->remove( iv_system = is_role-system_id iv_client = is_role-client_id
                             iv_old = is_role-role_name ) = abap_true.
@@ -98,6 +108,10 @@ CLASS zcl_bd_gui_basket IMPLEMENTATION.
     ENDIF.
   ENDMETHOD.
   METHOD clear.
+    IF mv_show_revision <> 0.
+      MESSAGE 'Return to current preview before changing the basket' TYPE 'S' DISPLAY LIKE 'W'.
+      RETURN.
+    ENDIF.
     IF mo_basket IS BOUND.
       mo_basket->clear( ).
       refresh( ).
@@ -107,6 +121,8 @@ CLASS zcl_bd_gui_basket IMPLEMENTATION.
     IF io_menu IS NOT BOUND OR mo_review IS NOT BOUND.
       RETURN.
     ENDIF.
+    io_menu->add_function( fcode = 'BD_BREV' text = 'Basket: inspect submitted revision' ).
+    io_menu->add_function( fcode = 'BD_BCUR' text = 'Basket: show current preview' ).
     io_menu->add_function( fcode = 'BD_BSUB' text = 'Basket: submit demo revision' ).
     io_menu->add_function( fcode = 'BD_BAPP' text = 'Basket: simulated reviewer approves' ).
     io_menu->add_function( fcode = 'BD_BREJ' text = 'Basket: simulated reviewer rejects' ).
@@ -115,6 +131,18 @@ CLASS zcl_bd_gui_basket IMPLEMENTATION.
 
   METHOD review_action.
     IF mo_review IS NOT BOUND OR mo_basket IS NOT BOUND.
+      RETURN.
+    ENDIF.
+    IF iv_code = 'BD_BREV'.
+      choose_revision( ).
+      RETURN.
+    ELSEIF iv_code = 'BD_BCUR'.
+      CLEAR mv_show_revision.
+      refresh( ).
+      RETURN.
+    ENDIF.
+    IF mv_show_revision <> 0.
+      MESSAGE 'Return to current preview before submitting or deciding' TYPE 'S' DISPLAY LIKE 'W'.
       RETURN.
     ENDIF.
     IF iv_code <> 'BD_BSUB' AND iv_code <> 'BD_BAPP'
@@ -162,12 +190,56 @@ CLASS zcl_bd_gui_basket IMPLEMENTATION.
     refresh( ).
   ENDMETHOD.
 
+  METHOD choose_revision.
+    IF mo_review->revision_count( ) = 0.
+      MESSAGE 'No submitted demo revisions' TYPE 'S' DISPLAY LIKE 'W'.
+      RETURN.
+    ENDIF.
+    DATA lt_fields TYPE STANDARD TABLE OF sval WITH EMPTY KEY.
+    APPEND VALUE #( tabname = 'SVAL' fieldname = 'VALUE'
+      fieldtext = |Revision 1 to { mo_review->revision_count( ) }|
+      field_obl = abap_true ) TO lt_fields.
+    DATA lv_return TYPE c LENGTH 1.
+    CALL FUNCTION 'POPUP_GET_VALUES'
+      EXPORTING popup_title = 'Inspect archived demo preview' no_value_check = abap_true
+      IMPORTING returncode = lv_return
+      TABLES fields = lt_fields
+      EXCEPTIONS OTHERS = 1.
+    IF sy-subrc <> 0 OR lv_return IS NOT INITIAL.
+      RETURN.
+    ENDIF.
+    READ TABLE lt_fields INDEX 1 INTO DATA(ls_field).
+    IF sy-subrc <> 0.
+      RETURN.
+    ENDIF.
+    DATA(lv_text) = CONV string( ls_field-value ).
+    IF lv_text IS INITIAL OR strlen( lv_text ) > 3 OR lv_text CN '0123456789'.
+      MESSAGE 'Enter an existing revision number' TYPE 'S' DISPLAY LIKE 'W'.
+      RETURN.
+    ENDIF.
+    DATA(lv_revision) = CONV i( lv_text ).
+    DATA(ls_revision) = mo_review->revision( lv_revision ).
+    IF ls_revision-revision = 0.
+      MESSAGE 'Unknown revision' TYPE 'S' DISPLAY LIKE 'W'.
+      RETURN.
+    ENDIF.
+    mv_show_revision = lv_revision.
+    refresh( ).
+  ENDMETHOD.
+
   METHOD refresh.
-    mt_rows = mo_basket->preview( it_roles = mt_roles it_links = mt_links it_assignments = mt_assign ).
-    mo_review->sync( it_items = mo_basket->entries( ) it_preview = mt_rows ).
+    DATA(lt_current) = mo_basket->preview( it_roles = mt_roles it_links = mt_links it_assignments = mt_assign ).
+    mo_review->sync( it_items = mo_basket->entries( ) it_preview = lt_current ).
+    mt_rows = lt_current.
     mt_history = mo_review->history( ).
     DATA lv_header TYPE lvc_title.
-    lv_header = |Demo basket - { mo_review->state( ) } - no execution|.
+    IF mv_show_revision > 0.
+      DATA(ls_revision) = mo_review->revision( mv_show_revision ).
+      mt_rows = ls_revision-preview.
+      lv_header = |Archive rev { mv_show_revision } ({ ls_revision-submission_state }) - read only|.
+    ELSE.
+      lv_header = |Demo basket - { mo_review->state( ) } - no execution|.
+    ENDIF.
     mo_alv->get_display_settings( )->set_list_header( lv_header ).
     mo_alv->refresh( ).
     mo_history->refresh( ).
@@ -178,6 +250,6 @@ CLASS zcl_bd_gui_basket IMPLEMENTATION.
       mo_split->free( EXCEPTIONS OTHERS = 1 ).
     ENDIF.
     CLEAR: mo_split, mo_alv, mo_history, mo_review, mo_basket,
-           mt_history, mt_rows, mt_roles, mt_links, mt_assign, mv_date.
+           mt_history, mt_rows, mt_roles, mt_links, mt_assign, mv_date, mv_show_revision.
   ENDMETHOD.
 ENDCLASS.

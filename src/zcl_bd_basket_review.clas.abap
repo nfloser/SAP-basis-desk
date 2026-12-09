@@ -1,5 +1,16 @@
 CLASS zcl_bd_basket_review DEFINITION PUBLIC FINAL CREATE PUBLIC.
   PUBLIC SECTION.
+    CONSTANTS c_revision_limit TYPE i VALUE 100.
+    CONSTANTS c_row_limit TYPE i VALUE 10000.
+    CONSTANTS c_item_limit TYPE i VALUE 50.
+    TYPES: BEGIN OF ty_revision,
+             revision TYPE i,
+             submitted_at TYPE timestamp,
+             submission_state TYPE zcl_bd_demo_audit=>ty_state,
+             items TYPE zcl_bd_change_basket=>ty_items,
+             preview TYPE zcl_bd_change_basket=>ty_rows,
+           END OF ty_revision,
+           ty_revisions TYPE SORTED TABLE OF ty_revision WITH UNIQUE KEY revision.
     TYPES: BEGIN OF ty_event,
              revision TYPE i,
              event_seq TYPE i,
@@ -27,12 +38,17 @@ CLASS zcl_bd_basket_review DEFINITION PUBLIC FINAL CREATE PUBLIC.
                              iv_decision TYPE c
                              iv_reason TYPE zcl_bd_demo_audit=>ty_reason
                    RETURNING VALUE(rv_ok) TYPE abap_bool.
+    METHODS revision IMPORTING iv_revision TYPE i
+                     RETURNING VALUE(rs_revision) TYPE ty_revision.
+    METHODS revision_count RETURNING VALUE(rv_count) TYPE i.
     METHODS state RETURNING VALUE(rv_state) TYPE zcl_bd_demo_audit=>ty_state.
     METHODS history RETURNING VALUE(rt_events) TYPE ty_events.
   PRIVATE SECTION.
     DATA mt_items TYPE zcl_bd_change_basket=>ty_items.
     DATA mt_preview TYPE zcl_bd_change_basket=>ty_rows.
     DATA mt_events TYPE ty_events.
+    DATA mt_revisions TYPE ty_revisions.
+    DATA mv_archived_rows TYPE i.
     DATA mv_state TYPE zcl_bd_demo_audit=>ty_state.
     DATA mv_revision TYPE i.
     DATA mv_event TYPE i.
@@ -159,7 +175,11 @@ CLASS zcl_bd_basket_review IMPLEMENTATION.
         iv_reason = 'Identical revision already submitted' ).
       RETURN.
     ENDIF.
-    IF mv_revision = 2147483647.
+    IF mv_revision >= c_revision_limit
+       OR lines( it_items ) > c_item_limit
+       OR lines( it_preview ) > c_row_limit - mv_archived_rows.
+      record( iv_actor = zcl_bd_demo_audit=>c_author iv_kind = 'REFUSED'
+        iv_reason = 'Revision archive capacity reached; export before restarting' ).
       RETURN.
     ENDIF.
     mv_revision = mv_revision + 1.
@@ -170,6 +190,14 @@ CLASS zcl_bd_basket_review IMPLEMENTATION.
       mv_state = 'OPEN'.
       rv_ok = abap_true.
     ENDIF.
+    DATA ls_revision TYPE ty_revision.
+    ls_revision-revision = mv_revision.
+    GET TIME STAMP FIELD ls_revision-submitted_at.
+    ls_revision-submission_state = mv_state.
+    ls_revision-items = mt_items.
+    ls_revision-preview = mt_preview.
+    INSERT ls_revision INTO TABLE mt_revisions.
+    mv_archived_rows = mv_archived_rows + lines( mt_preview ).
     record( iv_actor = zcl_bd_demo_audit=>c_author iv_kind = 'SUBMITTED' ).
   ENDMETHOD.
 
@@ -218,6 +246,12 @@ CLASS zcl_bd_basket_review IMPLEMENTATION.
       MOVE-CORRESPONDING ls_item TO ls_event.
       APPEND ls_event TO mt_events.
     ENDLOOP.
+  ENDMETHOD.
+  METHOD revision.
+    READ TABLE mt_revisions INTO rs_revision WITH TABLE KEY revision = iv_revision.
+  ENDMETHOD.
+  METHOD revision_count.
+    rv_count = lines( mt_revisions ).
   ENDMETHOD.
   METHOD state.
     rv_state = mv_state.

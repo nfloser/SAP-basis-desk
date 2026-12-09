@@ -85,3 +85,5 @@ See [off-stack testing](docs/offstack-tests.md). No Node.js or external software
 ## Remote routing boundary
 
 An unconnected, allowlisted scope router validates remote identity and results using a synthetic transport double. See [remote boundary](docs/remote-boundary.md). No actual RFC connection is implemented or enabled.
+
+Historical basket revisions can be inspected and exported within the current synthetic session. The archive never implies persistent audit; see [basket review](docs/basket-review.md).
