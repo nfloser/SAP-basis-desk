@@ -42,6 +42,18 @@
     "tests": true
   },
   {
+    "local": "lcl_change_basket",
+    "global": "zcl_bd_change_basket",
+    "optional": true,
+    "tests": true
+  },
+  {
+    "local": "lcl_gui_basket",
+    "global": "zcl_bd_gui_basket",
+    "optional": true,
+    "tests": false
+  },
+  {
     "local": "lcl_explorer",
     "global": "zcl_bd_gui_explorer",
     "optional": true,

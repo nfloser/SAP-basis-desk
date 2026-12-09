@@ -17,6 +17,7 @@ CLASS zcl_bd_gui_explorer DEFINITION PUBLIC FINAL CREATE PUBLIC.
     DATA mv_date TYPE d.
     DATA mo_workspace TYPE REF TO zcl_bd_role_workspace.
     DATA mo_toolbar TYPE REF TO cl_gui_toolbar.
+    DATA mo_basket TYPE REF TO zcl_bd_gui_basket.
     DATA mo_right_split TYPE REF TO cl_gui_splitter_container.
     DATA mo_detail TYPE REF TO cl_salv_table.
     DATA mo_splitter TYPE REF TO cl_gui_splitter_container.
@@ -86,14 +87,16 @@ CLASS zcl_bd_gui_explorer IMPLEMENTATION.
         ENDIF.
 
         CREATE OBJECT mo_right_split
-          EXPORTING parent = lo_right rows = 3 columns = 1
+          EXPORTING parent = lo_right rows = 4 columns = 1
           EXCEPTIONS OTHERS = 1.
         IF sy-subrc <> 0.
           release_controls( ).
           RETURN.
         ENDIF.
         mo_right_split->set_row_height( id = 1 height = 12 ).
-        mo_right_split->set_row_height( id = 2 height = 38 ).
+        mo_right_split->set_row_height( id = 2 height = 28 ).
+        mo_right_split->set_row_height( id = 3 height = 30 ).
+        DATA(lo_basket) = mo_right_split->get_container( row = 4 column = 1 ).
         DATA(lo_bar) = mo_right_split->get_container( row = 1 column = 1 ).
         DATA(lo_top) = mo_right_split->get_container( row = 2 column = 1 ).
         DATA(lo_bottom) = mo_right_split->get_container( row = 3 column = 1 ).
@@ -142,6 +145,12 @@ CLASS zcl_bd_gui_explorer IMPLEMENTATION.
                                     CHANGING t_table = mt_detail ).
             mo_detail->get_display_settings( )->set_list_header( 'Demo role details - select a role' ).
             mo_detail->display( ).
+            mo_basket = NEW zcl_bd_gui_basket( ).
+            IF mo_basket->show( io_container = lo_basket it_roles = mt_inventory
+              it_links = mt_links it_assignments = mt_assignments iv_date = mv_date ) = abap_false.
+              release_controls( ).
+              RETURN.
+            ENDIF.
           CATCH cx_salv_msg.
             release_controls( ).
             RETURN.
@@ -170,6 +179,8 @@ CLASS zcl_bd_gui_explorer IMPLEMENTATION.
     IF sy-subrc = 0.
       menu->add_function( fcode = 'BD_DETAIL' text = 'Role details' ).
       menu->add_function( fcode = 'BD_CLIENT' text = 'Show client inventory' ).
+      menu->add_function( fcode = 'BD_STAGE' text = 'Stage demo migration' ).
+      menu->add_function( fcode = 'BD_UNSTAGE' text = 'Remove from change basket' ).
       IF mo_workspace IS BOUND.
         DATA(lt_open) = mo_workspace->entries( ).
         READ TABLE lt_open TRANSPORTING NO FIELDS WITH KEY node_key = node_key.
@@ -186,6 +197,22 @@ CLASS zcl_bd_gui_explorer IMPLEMENTATION.
       RETURN.
     ENDIF.
     CASE fcode.
+      WHEN 'BD_STAGE' OR 'BD_UNSTAGE'.
+        TRY.
+            IF mo_basket IS BOUND.
+              IF fcode = 'BD_STAGE'.
+                mo_basket->stage( ls_role_node-role ).
+              ELSE.
+                mo_basket->remove( ls_role_node-role ).
+              ENDIF.
+              cl_gui_cfw=>flush( EXCEPTIONS OTHERS = 1 ).
+              IF sy-subrc <> 0.
+                toolbar_failed( ).
+              ENDIF.
+            ENDIF.
+          CATCH cx_root.
+            toolbar_failed( ).
+        ENDTRY.
       WHEN 'BD_DETAIL'.
         navigate( node_key ).
       WHEN 'BD_CLOSE'.
@@ -365,7 +392,7 @@ CLASS zcl_bd_gui_explorer IMPLEMENTATION.
       mo_splitter->free( EXCEPTIONS OTHERS = 1 ).
     ENDIF.
     cl_gui_cfw=>flush( EXCEPTIONS OTHERS = 1 ).
-    CLEAR: mo_tree, mo_right_split, mo_splitter, mo_alv, mo_detail, mo_toolbar, mo_workspace,
+    CLEAR: mo_tree, mo_right_split, mo_splitter, mo_alv, mo_detail, mo_toolbar, mo_workspace, mo_basket,
            mt_nodes, mt_role_nodes, mt_visible, mt_roles, mt_inventory,
            mt_links, mt_assignments, mt_detail, mv_date.
   ENDMETHOD.
