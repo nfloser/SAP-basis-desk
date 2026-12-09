@@ -23,3 +23,7 @@ Sandbox acceptance: run P_ASSIGN with P_ROLE=DEMO_READER, P_DATE=20260101, scope
 One executable report provides mutually exclusive inventory, native tree, composite membership, reverse where-used, comparison and user assignment modes. The tree is optional and reuses the filtered inventory; if creation fails or the report runs in background, use the flat SALV path. Scope identity always includes system and client. Comparison has a separate right-hand scope. The combined fixture adds QAS/100 DEMO_REVIEW; existing tests are reconciled to that inventory. All other fixture data remains synthetic.
 
 Deployment is SE38 copy/paste first. See [environment and sandbox acceptance](environment.md). No transaction registration, package installation, live RFC or privileged setup is required to exercise the report if the approved development environment supports the used standard classes.
+
+## Simulated migration
+
+The provider-backed preview produces ordered, scoped, read-only steps and conflict diagnostics. See [migration preview](migration-preview.md) for the preflight rules, CTS boundary and manual gates. No mutation adapter is introduced.

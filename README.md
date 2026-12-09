@@ -23,3 +23,7 @@ Select P_ASSIGN and specify P_ROLE, P_USER or both. Leave both P_SYS and P_CLNT 
 The default P_LIST mode is flat SALV. P_TREE is optional native tree navigation, P_CMP compares two scopes (P_RSYS/P_RCLNT), P_USAGE and P_MEMB show membership, and P_ASSIGN shows user assignments. Only one mode is active at a time. Clear unused comparison/user fields when switching modes. No abapGit installation is necessary: the complete report can be pasted into SE38 in an approved development environment. See [environment and sandbox acceptance](docs/environment.md). Actual SAP release, permissions and GUI compatibility are not yet confirmed.
 
 **Recommended first test:** copy [the generated SALV-only report](portable/zbd_explorer.prog.abap) into SE38. It retains all read-only analysis modes except P_TREE and requires no Control Framework tree classes. Use the full source under src only when testing the optional tree. No local Python or npm installation is required.
+
+## Simulated role migration
+
+P_PLAN previews a single-role migration for one explicit demo system/client. Supply P_ROLE, P_NEW and P_DATE. Existing targets and inconsistent references block the entire preview. All CTS, approval and deletion steps remain manual gates. See [migration preview](docs/migration-preview.md). No SAP changes are performed.

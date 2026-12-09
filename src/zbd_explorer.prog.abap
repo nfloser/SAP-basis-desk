@@ -845,6 +845,307 @@ CLASS ltc_integration IMPLEMENTATION.
   ENDMETHOD.
 ENDCLASS.
 
+CLASS lcl_migration DEFINITION FINAL.
+  PUBLIC SECTION.
+    TYPES: BEGIN OF ty_step,
+             step_no TYPE i,
+             system_id TYPE ty_role-system_id,
+             client_id TYPE ty_role-client_id,
+             old_role TYPE ty_role-role_name,
+             new_role TYPE ty_role-role_name,
+             key_date TYPE d,
+             action TYPE c LENGTH 24,
+             object_name TYPE c LENGTH 30,
+             valid_from TYPE d,
+             valid_to TYPE d,
+             status TYPE c LENGTH 12,
+             note TYPE c LENGTH 120,
+           END OF ty_step,
+           ty_steps TYPE STANDARD TABLE OF ty_step WITH EMPTY KEY.
+    CLASS-METHODS preview IMPORTING it_roles TYPE ty_roles
+                                    it_links TYPE ty_memberships
+                                    it_assignments TYPE ty_assignments
+                                    iv_system TYPE ty_role-system_id
+                                    iv_client TYPE ty_role-client_id
+                                    iv_old TYPE ty_role-role_name
+                                    iv_new TYPE ty_role-role_name
+                                    iv_date TYPE d
+                          RETURNING VALUE(rt_steps) TYPE ty_steps.
+ENDCLASS.
+
+CLASS lcl_migration IMPLEMENTATION.
+  METHOD preview.
+    DATA lv_source_count TYPE i.
+    DATA lv_source_kind TYPE ty_role-role_kind.
+    DATA lv_target_count TYPE i.
+    LOOP AT it_roles INTO DATA(ls_role)
+      WHERE system_id = iv_system AND client_id = iv_client.
+      IF ls_role-role_name = iv_old.
+        lv_source_count = lv_source_count + 1.
+        lv_source_kind = ls_role-role_kind.
+      ENDIF.
+      IF ls_role-role_name = iv_new.
+        lv_target_count = lv_target_count + 1.
+      ENDIF.
+    ENDLOOP.
+
+    IF iv_system IS INITIAL OR iv_old IS INITIAL OR iv_new IS INITIAL
+       OR iv_old = iv_new OR lcl_assignments=>valid_date( iv_date ) = abap_false.
+      APPEND VALUE #( action = 'CHECK_INPUT' status = 'BLOCKED'
+        note = 'Specify a system, distinct role names and a valid key date.' ) TO rt_steps.
+    ENDIF.
+    IF lv_source_count <> 1 OR lv_source_kind <> 'SINGLE'.
+      APPEND VALUE #( action = 'CHECK_SOURCE' object_name = iv_old status = 'BLOCKED'
+        note = 'Exactly one existing single source role is required in this scope.' ) TO rt_steps.
+    ENDIF.
+    IF lv_target_count > 0.
+      APPEND VALUE #( action = 'CHECK_TARGET' object_name = iv_new status = 'BLOCKED'
+        note = 'Target role already exists in this scope; do not overwrite.' ) TO rt_steps.
+    ENDIF.
+
+    LOOP AT it_links INTO DATA(ls_link)
+      WHERE system_id = iv_system AND client_id = iv_client.
+      IF ls_link-composite_name = iv_old OR ls_link-composite_name = iv_new
+         OR ls_link-member_name = iv_new.
+        APPEND VALUE #( action = 'CHECK_MEMBERSHIP' object_name = ls_link-composite_name
+          status = 'BLOCKED' note = 'Unexpected source parent or existing target reference.' ) TO rt_steps.
+      ELSEIF ls_link-member_name = iv_old.
+        DATA lv_parent_count TYPE i.
+        CLEAR lv_parent_count.
+        LOOP AT it_roles TRANSPORTING NO FIELDS
+          WHERE system_id = iv_system AND client_id = iv_client
+            AND role_name = ls_link-composite_name AND role_kind = 'COMPOSITE'.
+          lv_parent_count = lv_parent_count + 1.
+        ENDLOOP.
+        IF lv_parent_count <> 1.
+          APPEND VALUE #( action = 'CHECK_MEMBERSHIP' object_name = ls_link-composite_name
+            status = 'BLOCKED' note = 'Missing or ambiguous composite parent in this scope.' ) TO rt_steps.
+        ENDIF.
+      ENDIF.
+    ENDLOOP.
+
+    LOOP AT it_assignments INTO DATA(ls_assign)
+      WHERE system_id = iv_system AND client_id = iv_client.
+      IF ls_assign-role_name = iv_new.
+        APPEND VALUE #( action = 'CHECK_ASSIGNMENT' object_name = ls_assign-user_name
+          status = 'BLOCKED' note = 'Existing target assignment reference; investigate.' ) TO rt_steps.
+      ELSEIF ls_assign-role_name = iv_old.
+        IF ls_assign-user_name IS INITIAL
+           OR lcl_assignments=>valid_date( ls_assign-valid_from ) = abap_false
+           OR lcl_assignments=>valid_date( ls_assign-valid_to ) = abap_false
+           OR ls_assign-valid_from > ls_assign-valid_to
+           OR ( ls_assign-origin <> 'DIRECT' AND ls_assign-origin <> 'COMPOSITE' ).
+          APPEND VALUE #( action = 'CHECK_ASSIGNMENT' object_name = ls_assign-user_name
+            valid_from = ls_assign-valid_from valid_to = ls_assign-valid_to
+            status = 'BLOCKED' note = 'Invalid user, dates or assignment origin; investigate.' ) TO rt_steps.
+        ENDIF.
+      ENDIF.
+    ENDLOOP.
+
+    IF rt_steps IS INITIAL.
+      APPEND VALUE #( action = 'COPY_ROLE' object_name = iv_new status = 'PREVIEW'
+        note = 'Proposed copy only; compare authorization content and organizational levels.' ) TO rt_steps.
+      APPEND VALUE #( action = 'GENERATE_PROFILE' object_name = iv_new status = 'MANUAL_GATE'
+        note = 'Verify generated profile and role maintenance status in approved SAP process.' ) TO rt_steps.
+      LOOP AT it_links INTO ls_link
+        WHERE system_id = iv_system AND client_id = iv_client AND member_name = iv_old.
+        APPEND VALUE #( action = 'ADD_MEMBERSHIP' object_name = ls_link-composite_name
+          status = 'PREVIEW' note = 'Add new role without removing old role.' ) TO rt_steps.
+      ENDLOOP.
+      LOOP AT it_assignments INTO ls_assign
+        WHERE system_id = iv_system AND client_id = iv_client AND role_name = iv_old.
+        DATA ls_step TYPE ty_step.
+        CLEAR ls_step.
+        ls_step-object_name = ls_assign-user_name.
+        ls_step-valid_from = ls_assign-valid_from.
+        ls_step-valid_to = ls_assign-valid_to.
+        IF ls_assign-origin = 'COMPOSITE'.
+          ls_step-action = 'REVIEW_INHERITED'.
+          ls_step-status = 'REVIEW'.
+          ls_step-note = 'Verify actual parent and user comparison; never copy as direct assignment.'.
+        ELSEIF ls_assign-valid_to < iv_date.
+          ls_step-action = 'REVIEW_HISTORY'.
+          ls_step-status = 'REVIEW'.
+          ls_step-note = 'Expired direct assignment: retain historical evidence; do not reactivate.'.
+        ELSE.
+          ls_step-action = 'ADD_DIRECT'.
+          ls_step-status = 'PREVIEW'.
+          ls_step-note = 'Preserve original validity interval; verify target and local approval.'.
+        ENDIF.
+        APPEND ls_step TO rt_steps.
+      ENDLOOP.
+      APPEND VALUE #( action = 'VERIFY_NEW' status = 'MANUAL_GATE'
+        note = 'Reconcile scope, membership, direct and inherited access; verify user comparison.' ) TO rt_steps.
+      APPEND VALUE #( action = 'CTS_CREATE_VERIFY' status = 'MANUAL_GATE'
+        note = 'Confirm approved creation transport and target checks where applicable.' ) TO rt_steps.
+      APPEND VALUE #( action = 'CTS_DELETE_PREPARE' status = 'MANUAL_GATE'
+        note = 'Capture old role on approved deletion transport BEFORE deleting; verify applicability.' ) TO rt_steps.
+      APPEND VALUE #( action = 'RETIRE_OLD_LINKS' object_name = iv_old status = 'MANUAL_GATE'
+        note = 'Only after replacement verified; reconcile old links, validity and approved transport sequence.' ) TO rt_steps.
+      APPEND VALUE #( action = 'DELETE_OLD_ROLE' object_name = iv_old status = 'MANUAL_GATE'
+        note = 'Requires explicit approval, dependency recheck and prepared deletion transport.' ) TO rt_steps.
+      APPEND VALUE #( action = 'CTS_DELETE_VERIFY' status = 'MANUAL_GATE'
+        note = 'Approved release/import and final target checks; no automatic transport execution.' ) TO rt_steps.
+    ENDIF.
+
+    DATA lv_index TYPE i.
+    LOOP AT rt_steps ASSIGNING FIELD-SYMBOL(<ls_step>).
+      lv_index = lv_index + 1.
+      <ls_step>-step_no = lv_index.
+      <ls_step>-system_id = iv_system.
+      <ls_step>-client_id = iv_client.
+      <ls_step>-old_role = iv_old.
+      <ls_step>-new_role = iv_new.
+      <ls_step>-key_date = iv_date.
+    ENDLOOP.
+  ENDMETHOD.
+ENDCLASS.
+
+CLASS ltc_migration DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
+  PRIVATE SECTION.
+    METHODS scoped_plan FOR TESTING.
+    METHODS deterministic FOR TESTING.
+    METHODS target_collision FOR TESTING.
+    METHODS source_missing FOR TESTING.
+    METHODS same_role FOR TESTING.
+    METHODS expired_history FOR TESTING.
+    METHODS invalid_reference FOR TESTING.
+    METHODS dangling_target FOR TESTING.
+    METHODS delete_gate_order FOR TESTING.
+ENDCLASS.
+
+CLASS ltc_migration IMPLEMENTATION.
+  METHOD scoped_plan.
+    DATA(lo_demo) = NEW lcl_demo( ).
+    DATA(lt_steps) = lcl_migration=>preview(
+      it_roles = lo_demo->lif_inventory~list_roles( )
+      it_links = lo_demo->lif_inventory~list_memberships( )
+      it_assignments = lo_demo->lif_inventory~list_assignments( )
+      iv_system = 'DEV' iv_client = '100' iv_old = 'DEMO_READER'
+      iv_new = 'DEMO_NEW' iv_date = '20260101' ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_steps ) exp = 11 ).
+    cl_abap_unit_assert=>assert_equals( act = lt_steps[ action = 'ADD_MEMBERSHIP' ]-object_name exp = 'DEMO_TEAM' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_steps[ action = 'ADD_DIRECT' ]-object_name exp = 'DEMO_USER01' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_steps[ action = 'ADD_DIRECT' ]-valid_from exp = '20250101' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_steps[ action = 'REVIEW_INHERITED' ]-object_name exp = 'DEMO_USER02' ).
+    LOOP AT lt_steps INTO DATA(ls_step).
+      cl_abap_unit_assert=>assert_equals( act = ls_step-system_id exp = 'DEV' ).
+      cl_abap_unit_assert=>assert_equals( act = ls_step-client_id exp = '100' ).
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD deterministic.
+    DATA(lo_demo) = NEW lcl_demo( ).
+    DATA(lt_roles) = lo_demo->lif_inventory~list_roles( ).
+    DATA(lt_links) = lo_demo->lif_inventory~list_memberships( ).
+    DATA(lt_assign) = lo_demo->lif_inventory~list_assignments( ).
+    DATA(lt_first) = lcl_migration=>preview(
+      it_roles = lt_roles it_links = lt_links it_assignments = lt_assign
+      iv_system = 'DEV' iv_client = '100' iv_old = 'DEMO_READER'
+      iv_new = 'DEMO_NEW' iv_date = '20260101' ).
+    DATA(lt_second) = lcl_migration=>preview(
+      it_roles = lt_roles it_links = lt_links it_assignments = lt_assign
+      iv_system = 'DEV' iv_client = '100' iv_old = 'DEMO_READER'
+      iv_new = 'DEMO_NEW' iv_date = '20260101' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_first exp = lt_second ).
+    cl_abap_unit_assert=>assert_equals( act = lt_roles exp = lo_demo->lif_inventory~list_roles( ) ).
+    cl_abap_unit_assert=>assert_equals( act = lt_links exp = lo_demo->lif_inventory~list_memberships( ) ).
+    cl_abap_unit_assert=>assert_equals( act = lt_assign exp = lo_demo->lif_inventory~list_assignments( ) ).
+  ENDMETHOD.
+
+  METHOD target_collision.
+    DATA(lo_demo) = NEW lcl_demo( ).
+    DATA(lt_steps) = lcl_migration=>preview(
+      it_roles = lo_demo->lif_inventory~list_roles( )
+      it_links = lo_demo->lif_inventory~list_memberships( )
+      it_assignments = lo_demo->lif_inventory~list_assignments( )
+      iv_system = 'DEV' iv_client = '100' iv_old = 'DEMO_READER'
+      iv_new = 'DEMO_TEAM' iv_date = '20260101' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_steps[ action = 'CHECK_TARGET' ]-status exp = 'BLOCKED' ).
+    LOOP AT lt_steps INTO DATA(ls_step).
+      cl_abap_unit_assert=>assert_equals( act = ls_step-status exp = 'BLOCKED' ).
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD source_missing.
+    DATA(lo_demo) = NEW lcl_demo( ).
+    DATA(lt_steps) = lcl_migration=>preview(
+      it_roles = lo_demo->lif_inventory~list_roles( )
+      it_links = VALUE #( ) it_assignments = VALUE #( )
+      iv_system = 'QAS' iv_client = '100' iv_old = 'DEMO_TEAM'
+      iv_new = 'DEMO_NEW' iv_date = '20260101' ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_steps ) exp = 1 ).
+    cl_abap_unit_assert=>assert_equals( act = lt_steps[ 1 ]-action exp = 'CHECK_SOURCE' ).
+  ENDMETHOD.
+
+  METHOD same_role.
+    DATA(lo_demo) = NEW lcl_demo( ).
+    DATA(lt_steps) = lcl_migration=>preview(
+      it_roles = lo_demo->lif_inventory~list_roles( )
+      it_links = VALUE #( ) it_assignments = VALUE #( )
+      iv_system = 'DEV' iv_client = '100' iv_old = 'DEMO_READER'
+      iv_new = 'DEMO_READER' iv_date = '20260101' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_steps[ action = 'CHECK_INPUT' ]-status exp = 'BLOCKED' ).
+  ENDMETHOD.
+
+  METHOD expired_history.
+    DATA(lo_demo) = NEW lcl_demo( ).
+    DATA(lt_steps) = lcl_migration=>preview(
+      it_roles = lo_demo->lif_inventory~list_roles( )
+      it_links = lo_demo->lif_inventory~list_memberships( )
+      it_assignments = lo_demo->lif_inventory~list_assignments( )
+      iv_system = 'DEV' iv_client = '200' iv_old = 'DEMO_READER'
+      iv_new = 'DEMO_NEW' iv_date = '20260101' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_steps[ action = 'REVIEW_HISTORY' ]-valid_to exp = '20241231' ).
+    READ TABLE lt_steps TRANSPORTING NO FIELDS WITH KEY action = 'ADD_DIRECT'.
+    cl_abap_unit_assert=>assert_equals( act = sy-subrc exp = 4 ).
+  ENDMETHOD.
+
+  METHOD invalid_reference.
+    DATA(lo_demo) = NEW lcl_demo( ).
+    DATA(lt_steps) = lcl_migration=>preview(
+      it_roles = lo_demo->lif_inventory~list_roles( )
+      it_links = VALUE #( ( system_id = 'DEV' client_id = '100'
+                            composite_name = 'DEMO_REVIEW' member_name = 'DEMO_READER' ) )
+      it_assignments = VALUE #( ( system_id = 'DEV' client_id = '100' user_name = 'DEMO_USER01'
+        role_name = 'DEMO_READER' valid_from = '20260201' valid_to = '20260101' origin = 'DIRECT' ) )
+      iv_system = 'DEV' iv_client = '100' iv_old = 'DEMO_READER'
+      iv_new = 'DEMO_NEW' iv_date = '20260101' ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_steps ) exp = 2 ).
+    cl_abap_unit_assert=>assert_equals( act = lt_steps[ action = 'CHECK_MEMBERSHIP' ]-status exp = 'BLOCKED' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_steps[ action = 'CHECK_ASSIGNMENT' ]-status exp = 'BLOCKED' ).
+  ENDMETHOD.
+
+  METHOD dangling_target.
+    DATA(lo_demo) = NEW lcl_demo( ).
+    DATA(lt_steps) = lcl_migration=>preview(
+      it_roles = lo_demo->lif_inventory~list_roles( )
+      it_links = VALUE #( ( system_id = 'DEV' client_id = '100'
+                            composite_name = 'DEMO_TEAM' member_name = 'DEMO_NEW' ) )
+      it_assignments = VALUE #( )
+      iv_system = 'DEV' iv_client = '100' iv_old = 'DEMO_READER'
+      iv_new = 'DEMO_NEW' iv_date = '20260101' ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_steps ) exp = 1 ).
+    cl_abap_unit_assert=>assert_equals( act = lt_steps[ 1 ]-status exp = 'BLOCKED' ).
+  ENDMETHOD.
+
+  METHOD delete_gate_order.
+    DATA(lo_demo) = NEW lcl_demo( ).
+    DATA(lt_steps) = lcl_migration=>preview(
+      it_roles = lo_demo->lif_inventory~list_roles( )
+      it_links = lo_demo->lif_inventory~list_memberships( )
+      it_assignments = lo_demo->lif_inventory~list_assignments( )
+      iv_system = 'DEV' iv_client = '100' iv_old = 'DEMO_READER'
+      iv_new = 'DEMO_NEW' iv_date = '20260101' ).
+    DATA(ls_prepare) = lt_steps[ action = 'CTS_DELETE_PREPARE' ].
+    DATA(ls_delete) = lt_steps[ action = 'DELETE_OLD_ROLE' ].
+    DATA(ls_verify) = lt_steps[ action = 'VERIFY_NEW' ].
+    cl_abap_unit_assert=>assert_equals( act = xsdbool( ls_verify-step_no < ls_prepare-step_no ) exp = abap_true ).
+    cl_abap_unit_assert=>assert_equals( act = xsdbool( ls_prepare-step_no < ls_delete-step_no ) exp = abap_true ).
+    cl_abap_unit_assert=>assert_equals( act = ls_delete-status exp = 'MANUAL_GATE' ).
+  ENDMETHOD.
+ENDCLASS.
+
 PARAMETERS: p_sys TYPE c LENGTH 3,
             p_clnt TYPE c LENGTH 3,
             p_role TYPE c LENGTH 30.
@@ -855,11 +1156,13 @@ PARAMETERS: p_list RADIOBUTTON GROUP md DEFAULT 'X',
 * BEGIN OPTIONAL TREE
             p_tree RADIOBUTTON GROUP md,
 * END OPTIONAL TREE
-            p_cmp RADIOBUTTON GROUP md.
+            p_cmp RADIOBUTTON GROUP md,
+            p_plan RADIOBUTTON GROUP md.
 PARAMETERS: p_user TYPE ty_assignment-user_name,
             p_date TYPE d DEFAULT sy-datum,
             p_rsys TYPE c LENGTH 3,
-            p_rclnt TYPE c LENGTH 3.
+            p_rclnt TYPE c LENGTH 3,
+            p_new TYPE ty_role-role_name.
 
 * BEGIN OPTIONAL TREE
 DATA go_explorer TYPE REF TO lcl_explorer.
@@ -872,6 +1175,9 @@ AT SELECTION-SCREEN OUTPUT.
 
 * END OPTIONAL TREE
 START-OF-SELECTION.
+  IF p_plan = abap_false AND p_new IS NOT INITIAL.
+    MESSAGE 'Clear new role field outside migration preview' TYPE 'E'.
+  ENDIF.
   IF p_cmp = abap_false AND ( p_rsys IS NOT INITIAL OR p_rclnt IS NOT INITIAL ).
     MESSAGE 'Clear comparison target fields outside comparison mode' TYPE 'E'.
   ENDIF.
@@ -932,6 +1238,31 @@ START-OF-SELECTION.
   ENDIF.
   IF p_user IS NOT INITIAL.
     MESSAGE 'User filter is available only in assignment mode' TYPE 'E'.
+  ENDIF.
+  IF p_plan = abap_true.
+    IF p_sys IS INITIAL OR strlen( p_clnt ) <> 3 OR p_clnt CN '0123456789'
+       OR p_role IS INITIAL OR p_new IS INITIAL
+       OR lcl_assignments=>valid_date( p_date ) = abap_false.
+      MESSAGE 'Enter explicit system/client, old/new role and valid key date' TYPE 'E'.
+    ENDIF.
+    DATA(lo_plan_demo) = NEW lcl_demo( ).
+    DATA(lt_plan) = lcl_migration=>preview(
+      it_roles = lo_plan_demo->lif_inventory~list_roles( )
+      it_links = lo_plan_demo->lif_inventory~list_memberships( )
+      it_assignments = lo_plan_demo->lif_inventory~list_assignments( )
+      iv_system = p_sys iv_client = CONV #( p_clnt )
+      iv_old = p_role iv_new = p_new iv_date = p_date ).
+    TRY.
+        cl_salv_table=>factory( IMPORTING r_salv_table = DATA(lo_plan_alv)
+                                CHANGING t_table = lt_plan ).
+        lo_plan_alv->get_display_settings( )->set_list_header( 'BasisDesk - migration PREVIEW only' ).
+        lo_plan_alv->get_functions( )->set_all( abap_true ).
+        lo_plan_alv->get_columns( )->set_optimize( abap_true ).
+        lo_plan_alv->display( ).
+      CATCH cx_salv_msg INTO DATA(lx_plan_error).
+        MESSAGE lx_plan_error->get_text( ) TYPE 'E'.
+    ENDTRY.
+    RETURN.
   ENDIF.
   IF p_cmp = abap_true.
     IF p_sys IS INITIAL OR p_rsys IS INITIAL

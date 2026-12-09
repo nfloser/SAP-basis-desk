@@ -19,3 +19,5 @@ The exact SAP_BASIS support package, frontend version, availability of individua
 7. Run ABAP Unit using the development environment's supported menu. Record actual results. Run GUI smoke scenarios and export without real data. Only then consider a permanent transaction through the responsible developers.
 
 The portable source is generated from the canonical report, omitting only the optional tree, its event lifecycle and its four tree tests. All other features and tests are retained. The developer-side Python exporter and GitHub CI are not SAP runtime requirements. Use the already generated file without installing anything. If the portable report itself does not activate, record the exact syntax or authorization error rather than assuming compatibility.
+
+8. Test P_PLAN in both variants using the [migration preview scenarios](migration-preview.md). Clear P_NEW before switching back to other modes. No additional authorization or SAP configuration is needed beyond the existing report sandbox prerequisites.
