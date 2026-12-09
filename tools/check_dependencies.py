@@ -46,7 +46,7 @@ def verify_demo_source(name, source):
     if re.search(r"^\s*(SELECT\s+|EXEC\s+SQL\b|OPEN\s+CURSOR\b|"
                  r"COMMIT\s+WORK\b|ROLLBACK\s+WORK\b)", code, re.I | re.M):
         raise ValueError(f"{name}: unexpected database statement in synthetic demo")
-    for match in re.finditer(r"\bCALL\s+FUNCTION\s+([^\s]+)", code, re.I):
+    for match in re.finditer(r"\bCALL\s+FUNCTION\s+([^\s.]+)", code, re.I):
         if match.group(1).upper() != "'POPUP_GET_VALUES'":
             raise ValueError(f"{name}: unexpected function module in synthetic demo")
     if re.search(r"\bDESTINATION\b", code, re.I):

@@ -44,6 +44,10 @@ class DependencyChecks(unittest.TestCase):
     def test_demo_selection_and_internal_tables_allowed(self):
         verify_demo_source("ok", "SELECT-OPTIONS s_scope FOR gv_scope.\nDELETE lt_items INDEX 1.")
 
+    def test_demo_dynamic_function_rejected(self):
+        with self.assertRaises(ValueError):
+            verify_demo_source("bad", "CALL FUNCTION lv_name.")
+
     def test_demo_rfc_rejected(self):
         with self.assertRaises(ValueError):
             verify_demo_source("bad", "CALL FUNCTION 'RFC_READ_TABLE' DESTINATION lv_dest.")
