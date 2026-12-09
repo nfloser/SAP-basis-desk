@@ -31,3 +31,7 @@ The provider-backed preview produces ordered, scoped, read-only steps and confli
 ## Demo approval lifecycle
 
 An in-memory lifecycle stores a private ordered preview snapshot, validates scope/status, compares a freshly generated preview before a fictional review decision, and returns a copy of the event history. It never authenticates the synthetic actors or executes SAP changes. See [demo audit](demo-audit.md).
+
+## Batch migration preview
+
+A deterministic coordinator reuses the scoped migration planner, validates explicit selections and returns either all scoped preview steps or only blocked/held diagnostics. No cross-system atomicity or actual CTS routing is claimed. See [batch preview](batch-preview.md).

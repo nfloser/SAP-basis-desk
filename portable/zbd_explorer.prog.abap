@@ -1294,6 +1294,297 @@ CLASS ltc_demo_audit IMPLEMENTATION.
   ENDMETHOD.
 ENDCLASS.
 
+CLASS lcl_batch_migration DEFINITION FINAL.
+  PUBLIC SECTION.
+    TYPES ty_scope_key TYPE c LENGTH 7.
+    TYPES ty_selection TYPE RANGE OF ty_scope_key.
+    TYPES ty_scopes TYPE SORTED TABLE OF ty_scope_key WITH UNIQUE KEY table_line.
+    CLASS-METHODS validate_selection
+      IMPORTING it_selection TYPE ty_selection
+      EXPORTING et_scopes TYPE ty_scopes ev_error TYPE string.
+    CLASS-METHODS preview
+      IMPORTING it_roles TYPE ty_roles
+                it_links TYPE ty_memberships
+                it_assignments TYPE ty_assignments
+                it_scopes TYPE ty_scopes
+                iv_old TYPE ty_role-role_name
+                iv_new TYPE ty_role-role_name
+                iv_date TYPE d
+      RETURNING VALUE(rt_steps) TYPE lcl_migration=>ty_steps.
+  PRIVATE SECTION.
+    CLASS-METHODS valid_scope
+      IMPORTING iv_scope TYPE ty_scope_key
+      RETURNING VALUE(rv_valid) TYPE abap_bool.
+ENDCLASS.
+
+CLASS lcl_batch_migration IMPLEMENTATION.
+  METHOD valid_scope.
+    rv_valid = abap_false.
+    IF strlen( iv_scope ) <> 7 OR iv_scope+3(1) <> '/'
+       OR iv_scope(1) CN 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+       OR iv_scope+1(2) CN 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
+       OR iv_scope+4(3) CN '0123456789'.
+      RETURN.
+    ENDIF.
+    rv_valid = abap_true.
+  ENDMETHOD.
+
+  METHOD validate_selection.
+    CLEAR: et_scopes, ev_error.
+    IF it_selection IS INITIAL.
+      ev_error = 'Select at least one exact SID/client pair.'.
+      RETURN.
+    ENDIF.
+    LOOP AT it_selection INTO DATA(ls_selection).
+      IF ls_selection-sign <> 'I' OR ls_selection-option <> 'EQ'
+         OR ls_selection-high IS NOT INITIAL
+         OR valid_scope( ls_selection-low ) = abap_false.
+        CLEAR et_scopes.
+        ev_error = 'Use exact included SID/NNN pairs only; no patterns or ranges.'.
+        RETURN.
+      ENDIF.
+      INSERT ls_selection-low INTO TABLE et_scopes.
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD preview.
+    IF it_scopes IS INITIAL.
+      APPEND VALUE #( step_no = 1 old_role = iv_old new_role = iv_new key_date = iv_date
+        action = 'CHECK_SCOPE' status = 'BLOCKED' note = 'No explicit scopes selected.' ) TO rt_steps.
+      RETURN.
+    ENDIF.
+    DATA lt_diagnostics TYPE lcl_migration=>ty_steps.
+    DATA lt_held TYPE lcl_migration=>ty_steps.
+    DATA lv_blocked TYPE abap_bool.
+    LOOP AT it_scopes INTO DATA(lv_scope).
+      DATA lv_system TYPE ty_role-system_id.
+      DATA lv_client TYPE ty_role-client_id.
+      CLEAR: lv_system, lv_client.
+      IF valid_scope( lv_scope ) = abap_false.
+        lv_blocked = abap_true.
+        APPEND VALUE #( old_role = iv_old new_role = iv_new key_date = iv_date
+          object_name = lv_scope action = 'CHECK_SCOPE' status = 'BLOCKED'
+          note = 'Malformed scope; no proposal generated.' ) TO lt_diagnostics.
+        CONTINUE.
+      ENDIF.
+      lv_system = lv_scope(3).
+      lv_client = lv_scope+4(3).
+      DATA(lt_scope_steps) = lcl_migration=>preview(
+        it_roles = it_roles it_links = it_links it_assignments = it_assignments
+        iv_system = lv_system iv_client = lv_client
+        iv_old = iv_old iv_new = iv_new iv_date = iv_date ).
+      READ TABLE lt_scope_steps TRANSPORTING NO FIELDS WITH KEY status = 'BLOCKED'.
+      IF sy-subrc = 0 OR lt_scope_steps IS INITIAL.
+        lv_blocked = abap_true.
+        IF lt_scope_steps IS INITIAL.
+          APPEND VALUE #( system_id = lv_system client_id = lv_client old_role = iv_old
+            new_role = iv_new key_date = iv_date action = 'CHECK_SCOPE' status = 'BLOCKED'
+            note = 'No scoped preview produced; investigate.' ) TO lt_diagnostics.
+        ELSE.
+          LOOP AT lt_scope_steps INTO DATA(ls_step) WHERE status = 'BLOCKED'.
+            APPEND ls_step TO lt_diagnostics.
+          ENDLOOP.
+        ENDIF.
+      ELSE.
+        APPEND LINES OF lt_scope_steps TO rt_steps.
+        APPEND VALUE #( system_id = lv_system client_id = lv_client old_role = iv_old
+          new_role = iv_new key_date = iv_date action = 'CHECK_SCOPE' status = 'HELD'
+          note = 'Another selected scope is blocked; no proposed changes shown.' ) TO lt_held.
+      ENDIF.
+    ENDLOOP.
+    IF lv_blocked = abap_true.
+      rt_steps = lt_diagnostics.
+      APPEND LINES OF lt_held TO rt_steps.
+      SORT rt_steps STABLE BY system_id client_id object_name action.
+    ENDIF.
+    DATA lv_index TYPE i.
+    LOOP AT rt_steps ASSIGNING FIELD-SYMBOL(<ls_step>).
+      lv_index = lv_index + 1.
+      <ls_step>-step_no = lv_index.
+    ENDLOOP.
+  ENDMETHOD.
+ENDCLASS.
+
+CLASS ltc_batch_migration DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
+  PRIVATE SECTION.
+    DATA mt_roles TYPE ty_roles.
+    DATA mt_links TYPE ty_memberships.
+    DATA mt_assign TYPE ty_assignments.
+    METHODS setup.
+    METHODS exact_selection FOR TESTING.
+    METHODS invalid_selection FOR TESTING.
+    METHODS empty_selection FOR TESTING.
+    METHODS all_scopes FOR TESTING.
+    METHODS collision_holds_all FOR TESTING.
+    METHODS missing_source FOR TESTING.
+    METHODS unknown_scope FOR TESTING.
+    METHODS stable_order FOR TESTING.
+    METHODS explicit_client_zero FOR TESTING.
+    METHODS malformed_core_scope FOR TESTING.
+ENDCLASS.
+
+CLASS ltc_batch_migration IMPLEMENTATION.
+  METHOD setup.
+    DATA(lo_demo) = NEW lcl_demo( ).
+    mt_roles = lo_demo->lif_inventory~list_roles( ).
+    mt_links = lo_demo->lif_inventory~list_memberships( ).
+    mt_assign = lo_demo->lif_inventory~list_assignments( ).
+  ENDMETHOD.
+
+  METHOD exact_selection.
+    DATA lt_scopes TYPE lcl_batch_migration=>ty_scopes.
+    DATA lv_error TYPE string.
+    lcl_batch_migration=>validate_selection(
+      EXPORTING it_selection = VALUE #( ( sign = 'I' option = 'EQ' low = 'QAS/100' )
+                                        ( sign = 'I' option = 'EQ' low = 'DEV/100' )
+                                        ( sign = 'I' option = 'EQ' low = 'DEV/100' ) )
+      IMPORTING et_scopes = lt_scopes ev_error = lv_error ).
+    cl_abap_unit_assert=>assert_initial( lv_error ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_scopes ) exp = 2 ).
+    cl_abap_unit_assert=>assert_equals( act = lt_scopes[ 1 ] exp = 'DEV/100' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_scopes[ 2 ] exp = 'QAS/100' ).
+  ENDMETHOD.
+
+  METHOD invalid_selection.
+    DATA lt_scopes TYPE lcl_batch_migration=>ty_scopes.
+    DATA lv_error TYPE string.
+    DATA(lt_bad) = VALUE lcl_batch_migration=>ty_selection(
+      ( sign = 'I' option = 'CP' low = 'DEV/*' )
+      ( sign = 'E' option = 'EQ' low = 'DEV/100' )
+      ( sign = 'I' option = 'BT' low = 'DEV/100' high = 'DEV/200' )
+      ( sign = 'I' option = 'EQ' low = 'DEV/10X' )
+      ( sign = 'I' option = 'EQ' low = 'DEV100' )
+      ( sign = 'I' option = 'EQ' low = 'DEV/100' high = 'DEV/200' ) ).
+    LOOP AT lt_bad INTO DATA(ls_bad).
+      lcl_batch_migration=>validate_selection(
+        EXPORTING it_selection = VALUE #( ( sign = 'I' option = 'EQ' low = 'QAS/100' ) ( ls_bad ) )
+        IMPORTING et_scopes = lt_scopes ev_error = lv_error ).
+      cl_abap_unit_assert=>assert_not_initial( lv_error ).
+      cl_abap_unit_assert=>assert_initial( lt_scopes ).
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD empty_selection.
+    DATA lt_scopes TYPE lcl_batch_migration=>ty_scopes.
+    DATA lv_error TYPE string.
+    lcl_batch_migration=>validate_selection(
+      EXPORTING it_selection = VALUE #( )
+      IMPORTING et_scopes = lt_scopes ev_error = lv_error ).
+    cl_abap_unit_assert=>assert_not_initial( lv_error ).
+    cl_abap_unit_assert=>assert_initial( lt_scopes ).
+    DATA(lt_steps) = lcl_batch_migration=>preview(
+      it_roles = mt_roles it_links = mt_links it_assignments = mt_assign
+      it_scopes = lt_scopes iv_old = 'DEMO_READER' iv_new = 'DEMO_NEW' iv_date = '20260101' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_steps[ 1 ]-status exp = 'BLOCKED' ).
+  ENDMETHOD.
+
+  METHOD all_scopes.
+    DATA(lt_steps) = lcl_batch_migration=>preview(
+      it_roles = mt_roles it_links = mt_links it_assignments = mt_assign
+      it_scopes = VALUE #( ( 'DEV/100' ) ( 'DEV/200' ) ( 'QAS/100' ) )
+      iv_old = 'DEMO_READER' iv_new = 'DEMO_NEW' iv_date = '20260101' ).
+    DATA lv_copies TYPE i.
+    DATA lv_index TYPE i.
+    LOOP AT lt_steps INTO DATA(ls_step).
+      lv_index = lv_index + 1.
+      cl_abap_unit_assert=>assert_equals( act = ls_step-step_no exp = lv_index ).
+      IF ls_step-action = 'COPY_ROLE'.
+        lv_copies = lv_copies + 1.
+      ENDIF.
+      IF ls_step-system_id = 'DEV' AND ls_step-client_id = '200'.
+        cl_abap_unit_assert=>assert_equals(
+          act = xsdbool( ls_step-action <> 'ADD_DIRECT' ) exp = abap_true ).
+      ENDIF.
+    ENDLOOP.
+    cl_abap_unit_assert=>assert_equals( act = lv_copies exp = 3 ).
+    READ TABLE lt_steps TRANSPORTING NO FIELDS WITH KEY system_id = 'DEV'
+      client_id = '200' action = 'REVIEW_HISTORY'.
+    cl_abap_unit_assert=>assert_subrc( exp = 0 ).
+    READ TABLE lt_steps TRANSPORTING NO FIELDS WITH KEY system_id = 'QAS'
+      client_id = '100' action = 'ADD_MEMBERSHIP' object_name = 'DEMO_REVIEW'.
+    cl_abap_unit_assert=>assert_subrc( exp = 0 ).
+  ENDMETHOD.
+
+  METHOD collision_holds_all.
+    DATA(lt_steps) = lcl_batch_migration=>preview(
+      it_roles = mt_roles it_links = mt_links it_assignments = mt_assign
+      it_scopes = VALUE #( ( 'DEV/100' ) ( 'QAS/100' ) )
+      iv_old = 'DEMO_READER' iv_new = 'DEMO_REVIEW' iv_date = '20260101' ).
+    READ TABLE lt_steps TRANSPORTING NO FIELDS WITH KEY system_id = 'DEV' status = 'HELD'.
+    cl_abap_unit_assert=>assert_subrc( exp = 0 ).
+    READ TABLE lt_steps TRANSPORTING NO FIELDS WITH KEY system_id = 'QAS'
+      action = 'CHECK_TARGET' status = 'BLOCKED'.
+    cl_abap_unit_assert=>assert_subrc( exp = 0 ).
+    LOOP AT lt_steps INTO DATA(ls_step).
+      cl_abap_unit_assert=>assert_equals(
+        act = xsdbool( ls_step-status = 'BLOCKED' OR ls_step-status = 'HELD' ) exp = abap_true ).
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD missing_source.
+    DATA(lt_steps) = lcl_batch_migration=>preview(
+      it_roles = mt_roles it_links = mt_links it_assignments = mt_assign
+      it_scopes = VALUE #( ( 'DEV/100' ) ( 'QAS/100' ) )
+      iv_old = 'DEMO_READER' iv_new = 'DEMO_NEW' iv_date = '20260101' ).
+    DELETE mt_roles WHERE system_id = 'QAS' AND role_name = 'DEMO_READER'.
+    lt_steps = lcl_batch_migration=>preview(
+      it_roles = mt_roles it_links = mt_links it_assignments = mt_assign
+      it_scopes = VALUE #( ( 'DEV/100' ) ( 'QAS/100' ) )
+      iv_old = 'DEMO_READER' iv_new = 'DEMO_NEW' iv_date = '20260101' ).
+    READ TABLE lt_steps TRANSPORTING NO FIELDS WITH KEY system_id = 'QAS'
+      action = 'CHECK_SOURCE' status = 'BLOCKED'.
+    cl_abap_unit_assert=>assert_subrc( exp = 0 ).
+    READ TABLE lt_steps TRANSPORTING NO FIELDS WITH KEY system_id = 'DEV' status = 'HELD'.
+    cl_abap_unit_assert=>assert_subrc( exp = 0 ).
+  ENDMETHOD.
+
+  METHOD unknown_scope.
+    DATA(lt_steps) = lcl_batch_migration=>preview(
+      it_roles = mt_roles it_links = mt_links it_assignments = mt_assign
+      it_scopes = VALUE #( ( 'DEV/999' ) )
+      iv_old = 'DEMO_READER' iv_new = 'DEMO_NEW' iv_date = '20260101' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_steps[ 1 ]-client_id exp = '999' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_steps[ 1 ]-status exp = 'BLOCKED' ).
+  ENDMETHOD.
+
+  METHOD stable_order.
+    DATA(lt_first) = lcl_batch_migration=>preview(
+      it_roles = mt_roles it_links = mt_links it_assignments = mt_assign
+      it_scopes = VALUE #( ( 'QAS/100' ) ( 'DEV/100' ) )
+      iv_old = 'DEMO_READER' iv_new = 'DEMO_NEW' iv_date = '20260101' ).
+    DATA(lt_second) = lcl_batch_migration=>preview(
+      it_roles = mt_roles it_links = mt_links it_assignments = mt_assign
+      it_scopes = VALUE #( ( 'DEV/100' ) ( 'QAS/100' ) )
+      iv_old = 'DEMO_READER' iv_new = 'DEMO_NEW' iv_date = '20260101' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_first exp = lt_second ).
+    cl_abap_unit_assert=>assert_equals( act = lt_first[ 1 ]-system_id exp = 'DEV' ).
+  ENDMETHOD.
+
+  METHOD explicit_client_zero.
+    APPEND VALUE #( system_id = 'DEV' client_id = '000' role_name = 'DEMO_READER'
+      role_kind = 'SINGLE' ) TO mt_roles.
+    DATA(lt_steps) = lcl_batch_migration=>preview(
+      it_roles = mt_roles it_links = mt_links it_assignments = mt_assign
+      it_scopes = VALUE #( ( 'DEV/000' ) )
+      iv_old = 'DEMO_READER' iv_new = 'DEMO_NEW' iv_date = '20260101' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_steps[ 1 ]-client_id exp = '000' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_steps[ 1 ]-action exp = 'COPY_ROLE' ).
+  ENDMETHOD.
+
+  METHOD malformed_core_scope.
+    DATA(lt_steps) = lcl_batch_migration=>preview(
+      it_roles = mt_roles it_links = mt_links it_assignments = mt_assign
+      it_scopes = VALUE #( ( 'DEV/ABC' ) ( 'QAS/100' ) )
+      iv_old = 'DEMO_READER' iv_new = 'DEMO_NEW' iv_date = '20260101' ).
+    READ TABLE lt_steps TRANSPORTING NO FIELDS WITH KEY object_name = 'DEV/ABC' status = 'BLOCKED'.
+    cl_abap_unit_assert=>assert_subrc( exp = 0 ).
+    READ TABLE lt_steps TRANSPORTING NO FIELDS WITH KEY system_id = 'QAS' status = 'HELD'.
+    cl_abap_unit_assert=>assert_subrc( exp = 0 ).
+  ENDMETHOD.
+ENDCLASS.
+
+DATA gv_scope TYPE lcl_batch_migration=>ty_scope_key.
+
 PARAMETERS: p_sys TYPE c LENGTH 3,
             p_clnt TYPE c LENGTH 3,
             p_role TYPE c LENGTH 30.
@@ -1302,7 +1593,9 @@ PARAMETERS: p_list RADIOBUTTON GROUP md DEFAULT 'X',
             p_memb RADIOBUTTON GROUP md,
             p_assign RADIOBUTTON GROUP md,
             p_cmp RADIOBUTTON GROUP md,
-            p_plan RADIOBUTTON GROUP md.
+            p_plan RADIOBUTTON GROUP md,
+            p_batch RADIOBUTTON GROUP md.
+SELECT-OPTIONS s_scope FOR gv_scope NO INTERVALS.
 PARAMETERS: p_user TYPE ty_assignment-user_name,
             p_date TYPE d DEFAULT sy-datum,
             p_rsys TYPE c LENGTH 3,
@@ -1314,6 +1607,9 @@ PARAMETERS: p_audit AS CHECKBOX,
             p_reason TYPE lcl_demo_audit=>ty_reason.
 
 START-OF-SELECTION.
+  IF p_batch = abap_false AND s_scope[] IS NOT INITIAL.
+    MESSAGE 'Clear batch scope selection outside batch mode' TYPE 'E'.
+  ENDIF.
   IF p_audit = abap_true AND p_plan = abap_false.
     MESSAGE 'Demo audit is available only in migration preview mode' TYPE 'E'.
   ENDIF.
@@ -1323,8 +1619,8 @@ START-OF-SELECTION.
   IF p_audit = abap_true AND p_dec IS INITIAL AND ( p_self = abap_true OR p_reason IS NOT INITIAL ).
     MESSAGE 'Choose A or R, or clear actor and reason for submission only' TYPE 'E'.
   ENDIF.
-  IF p_plan = abap_false AND p_new IS NOT INITIAL.
-    MESSAGE 'Clear new role field outside migration preview' TYPE 'E'.
+  IF p_plan = abap_false AND p_batch = abap_false AND p_new IS NOT INITIAL.
+    MESSAGE 'Clear new role field outside migration preview modes' TYPE 'E'.
   ENDIF.
   IF p_cmp = abap_false AND ( p_rsys IS NOT INITIAL OR p_rclnt IS NOT INITIAL ).
     MESSAGE 'Clear comparison target fields outside comparison mode' TYPE 'E'.
@@ -1386,6 +1682,40 @@ START-OF-SELECTION.
   ENDIF.
   IF p_user IS NOT INITIAL.
     MESSAGE 'User filter is available only in assignment mode' TYPE 'E'.
+  ENDIF.
+  IF p_batch = abap_true.
+    IF p_sys IS NOT INITIAL OR p_clnt IS NOT INITIAL.
+      MESSAGE 'Use S_SCOPE only for batch system/client selection' TYPE 'E'.
+    ENDIF.
+    IF p_role IS INITIAL OR p_new IS INITIAL
+       OR lcl_assignments=>valid_date( p_date ) = abap_false.
+      MESSAGE 'Enter old/new role and valid key date' TYPE 'E'.
+    ENDIF.
+    DATA lt_batch_scopes TYPE lcl_batch_migration=>ty_scopes.
+    DATA lv_scope_error TYPE string.
+    lcl_batch_migration=>validate_selection(
+      EXPORTING it_selection = s_scope[]
+      IMPORTING et_scopes = lt_batch_scopes ev_error = lv_scope_error ).
+    IF lv_scope_error IS NOT INITIAL.
+      MESSAGE lv_scope_error TYPE 'E'.
+    ENDIF.
+    DATA(lo_batch_demo) = NEW lcl_demo( ).
+    DATA(lt_batch_steps) = lcl_batch_migration=>preview(
+      it_roles = lo_batch_demo->lif_inventory~list_roles( )
+      it_links = lo_batch_demo->lif_inventory~list_memberships( )
+      it_assignments = lo_batch_demo->lif_inventory~list_assignments( )
+      it_scopes = lt_batch_scopes iv_old = p_role iv_new = p_new iv_date = p_date ).
+    TRY.
+        cl_salv_table=>factory( IMPORTING r_salv_table = DATA(lo_batch_alv)
+                                CHANGING t_table = lt_batch_steps ).
+        lo_batch_alv->get_display_settings( )->set_list_header( 'BasisDesk - batch PREVIEW only' ).
+        lo_batch_alv->get_functions( )->set_all( abap_true ).
+        lo_batch_alv->get_columns( )->set_optimize( abap_true ).
+        lo_batch_alv->display( ).
+      CATCH cx_salv_msg INTO DATA(lx_batch_error).
+        MESSAGE lx_batch_error->get_text( ) TYPE 'E'.
+    ENDTRY.
+    RETURN.
   ENDIF.
   IF p_plan = abap_true.
     IF p_sys IS INITIAL OR strlen( p_clnt ) <> 3 OR p_clnt CN '0123456789'

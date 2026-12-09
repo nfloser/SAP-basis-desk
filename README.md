@@ -31,3 +31,7 @@ P_PLAN previews a single-role migration for one explicit demo system/client. Sup
 ## Simulated approval history
 
 Enable P_AUDIT in P_PLAN to display an in-memory scripted approval scenario. P_DEC=A/R, P_REASON and optional P_SELF demonstrate reviewer decisions and self-approval refusal. See [demo audit](docs/demo-audit.md). No real approval or persistent logging.
+
+## Batch migration preview
+
+P_BATCH and the standard S_SCOPE multiple-selection dialog accept explicit SID/NNN pairs. Any blocked scope holds the entire batch. See [batch preview](docs/batch-preview.md). No execution or batch approval.

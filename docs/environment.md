@@ -23,3 +23,5 @@ The portable source is generated from the canonical report, omitting only the op
 8. Test P_PLAN in both variants using the [migration preview scenarios](migration-preview.md). Clear P_NEW before switching back to other modes. No additional authorization or SAP configuration is needed beyond the existing report sandbox prerequisites.
 
 9. Test scripted P_AUDIT scenarios in both reports using [demo audit](demo-audit.md). No database, additional authorization or installation is required beyond report sandbox prerequisites.
+
+10. Test P_BATCH using the standard multiple-selection dialog and [batch preview](batch-preview.md). No additional SAP configuration is required beyond report sandbox prerequisites.
