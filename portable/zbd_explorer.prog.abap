@@ -77,17 +77,6 @@ CLASS lcl_demo DEFINITION FINAL.
     INTERFACES lif_inventory.
 ENDCLASS.
 
-CLASS lcl_search DEFINITION FINAL.
-  PUBLIC SECTION.
-    METHODS constructor IMPORTING io_provider TYPE REF TO lif_inventory.
-    METHODS find IMPORTING iv_system TYPE ty_role-system_id OPTIONAL
-                           iv_client TYPE ty_role-client_id OPTIONAL
-                           iv_role TYPE ty_role-role_name OPTIONAL
-                 RETURNING VALUE(rt_roles) TYPE ty_roles.
-  PRIVATE SECTION.
-    DATA mo_provider TYPE REF TO lif_inventory.
-ENDCLASS.
-
 CLASS lcl_demo IMPLEMENTATION.
   METHOD lif_inventory~list_roles.
     rt_roles = VALUE #(
@@ -148,6 +137,17 @@ CLASS lcl_demo IMPLEMENTATION.
   ENDMETHOD.
 ENDCLASS.
 
+CLASS lcl_search DEFINITION FINAL.
+  PUBLIC SECTION.
+    METHODS constructor IMPORTING io_provider TYPE REF TO lif_inventory.
+    METHODS find IMPORTING iv_system TYPE ty_role-system_id OPTIONAL
+                           iv_client TYPE ty_role-client_id OPTIONAL
+                           iv_role TYPE ty_role-role_name OPTIONAL
+                 RETURNING VALUE(rt_roles) TYPE ty_roles.
+  PRIVATE SECTION.
+    DATA mo_provider TYPE REF TO lif_inventory.
+ENDCLASS.
+
 CLASS lcl_search IMPLEMENTATION.
   METHOD constructor.
     ASSERT io_provider IS BOUND.
@@ -168,36 +168,6 @@ CLASS lcl_search IMPLEMENTATION.
       APPEND ls_role TO rt_roles.
     ENDLOOP.
     SORT rt_roles BY system_id client_id role_name.
-  ENDMETHOD.
-ENDCLASS.
-
-CLASS ltc_search DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
-  PRIVATE SECTION.
-    METHODS exact_role FOR TESTING.
-    METHODS client_isolation FOR TESTING.
-    METHODS missing_role FOR TESTING.
-    METHODS all_roles FOR TESTING.
-ENDCLASS.
-CLASS ltc_search IMPLEMENTATION.
-  METHOD exact_role.
-    DATA(lo_search) = NEW lcl_search( NEW lcl_demo( ) ).
-    cl_abap_unit_assert=>assert_equals( act = lines( lo_search->find( iv_role = 'DEMO_READER' ) ) exp = 3 ).
-  ENDMETHOD.
-  METHOD client_isolation.
-    DATA(lo_search) = NEW lcl_search( NEW lcl_demo( ) ).
-    DATA(lt_roles) = lo_search->find( iv_system = 'DEV' iv_client = '200' ).
-    cl_abap_unit_assert=>assert_equals( act = lines( lt_roles ) exp = 1 ).
-    READ TABLE lt_roles INDEX 1 INTO DATA(ls_role).
-    cl_abap_unit_assert=>assert_equals( act = ls_role-client_id exp = '200' ).
-    cl_abap_unit_assert=>assert_equals( act = ls_role-system_id exp = 'DEV' ).
-  ENDMETHOD.
-  METHOD missing_role.
-    DATA(lo_search) = NEW lcl_search( NEW lcl_demo( ) ).
-    cl_abap_unit_assert=>assert_initial( lo_search->find( iv_role = 'DEMO' ) ).
-  ENDMETHOD.
-  METHOD all_roles.
-    DATA(lo_search) = NEW lcl_search( NEW lcl_demo( ) ).
-    cl_abap_unit_assert=>assert_equals( act = lines( lo_search->find( ) ) exp = 5 ).
   ENDMETHOD.
 ENDCLASS.
 
@@ -264,102 +234,6 @@ CLASS lcl_memberships IMPLEMENTATION.
       ENDIF.
       APPEND ls_row TO rt_rows.
     ENDLOOP.
-  ENDMETHOD.
-ENDCLASS.
-
-CLASS ltc_memberships DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
-  PRIVATE SECTION.
-    METHODS reverse_global FOR TESTING.
-    METHODS scope_isolation FOR TESTING.
-    METHODS forward_members FOR TESTING.
-    METHODS exact_no_match FOR TESTING.
-    METHODS dangling_references FOR TESTING.
-    METHODS incorrect_kinds FOR TESTING.
-    METHODS explicit_client_zero FOR TESTING.
-ENDCLASS.
-
-CLASS ltc_memberships IMPLEMENTATION.
-  METHOD reverse_global.
-    DATA(lo_demo) = NEW lcl_demo( ).
-    DATA(lt_rows) = lcl_memberships=>find(
-      it_roles = lo_demo->lif_inventory~list_roles( )
-      it_links = lo_demo->lif_inventory~list_memberships( )
-      iv_role = 'DEMO_READER' iv_reverse = abap_true ).
-    cl_abap_unit_assert=>assert_equals( act = lines( lt_rows ) exp = 2 ).
-    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-system_id exp = 'DEV' ).
-    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 2 ]-system_id exp = 'QAS' ).
-    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-parent_status exp = 'OK' ).
-    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-member_status exp = 'OK' ).
-  ENDMETHOD.
-  METHOD scope_isolation.
-    DATA(lo_demo) = NEW lcl_demo( ).
-    DATA(lt_rows) = lcl_memberships=>find(
-      it_roles = lo_demo->lif_inventory~list_roles( )
-      it_links = lo_demo->lif_inventory~list_memberships( )
-      iv_role = 'DEMO_READER' iv_reverse = abap_true
-      iv_system = 'QAS' iv_client = '100' ).
-    cl_abap_unit_assert=>assert_equals( act = lines( lt_rows ) exp = 1 ).
-    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-composite_name exp = 'DEMO_REVIEW' ).
-    cl_abap_unit_assert=>assert_initial( lcl_memberships=>find(
-      it_roles = lo_demo->lif_inventory~list_roles( )
-      it_links = lo_demo->lif_inventory~list_memberships( )
-      iv_role = 'DEMO_READER' iv_reverse = abap_true
-      iv_system = 'DEV' iv_client = '200' ) ).
-  ENDMETHOD.
-  METHOD forward_members.
-    DATA(lo_demo) = NEW lcl_demo( ).
-    DATA(lt_rows) = lcl_memberships=>find(
-      it_roles = lo_demo->lif_inventory~list_roles( )
-      it_links = lo_demo->lif_inventory~list_memberships( )
-      iv_role = 'DEMO_TEAM' iv_reverse = abap_false ).
-    cl_abap_unit_assert=>assert_equals( act = lines( lt_rows ) exp = 1 ).
-    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-member_name exp = 'DEMO_READER' ).
-  ENDMETHOD.
-  METHOD exact_no_match.
-    DATA(lo_demo) = NEW lcl_demo( ).
-    cl_abap_unit_assert=>assert_initial( lcl_memberships=>find(
-      it_roles = lo_demo->lif_inventory~list_roles( )
-      it_links = lo_demo->lif_inventory~list_memberships( )
-      iv_role = 'DEMO_READ' iv_reverse = abap_true ) ).
-    cl_abap_unit_assert=>assert_initial( lcl_memberships=>find(
-      it_roles = lo_demo->lif_inventory~list_roles( )
-      it_links = VALUE #( ) iv_role = 'DEMO_READER' iv_reverse = abap_true ) ).
-  ENDMETHOD.
-  METHOD dangling_references.
-    DATA(lt_rows) = lcl_memberships=>find(
-      it_roles = VALUE #( ( system_id = 'QAS' client_id = '100'
-                            role_name = 'DEMO_TEAM' role_kind = 'COMPOSITE' )
-                          ( system_id = 'DEV' client_id = '200'
-                            role_name = 'DEMO_READER' role_kind = 'SINGLE' ) )
-      it_links = VALUE #( ( system_id = 'DEV' client_id = '100'
-                            composite_name = 'DEMO_TEAM' member_name = 'DEMO_READER' ) )
-      iv_role = 'DEMO_READER' iv_reverse = abap_true ).
-    cl_abap_unit_assert=>assert_equals( act = lines( lt_rows ) exp = 1 ).
-    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-parent_status exp = 'MISSING' ).
-    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-member_status exp = 'MISSING' ).
-  ENDMETHOD.
-  METHOD incorrect_kinds.
-    DATA(lt_rows) = lcl_memberships=>find(
-      it_roles = VALUE #( ( system_id = 'DEV' client_id = '100'
-                            role_name = 'DEMO_TEAM' role_kind = 'SINGLE' )
-                          ( system_id = 'DEV' client_id = '100'
-                            role_name = 'DEMO_READER' role_kind = 'COMPOSITE' ) )
-      it_links = VALUE #( ( system_id = 'DEV' client_id = '100'
-                            composite_name = 'DEMO_TEAM' member_name = 'DEMO_READER' ) )
-      iv_role = 'DEMO_TEAM' iv_reverse = abap_false ).
-    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-parent_status exp = 'WRONG_KIND' ).
-    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-member_status exp = 'WRONG_KIND' ).
-  ENDMETHOD.
-  METHOD explicit_client_zero.
-    DATA(lt_rows) = lcl_memberships=>find(
-      it_roles = VALUE #( )
-      it_links = VALUE #( ( system_id = 'DEV' client_id = '000'
-                            composite_name = 'DEMO_TEAM' member_name = 'DEMO_READER' )
-                          ( system_id = 'DEV' client_id = '100'
-                            composite_name = 'DEMO_TEAM' member_name = 'DEMO_READER' ) )
-      iv_role = 'DEMO_READER' iv_reverse = abap_true iv_system = 'DEV' iv_client = '000' ).
-    cl_abap_unit_assert=>assert_equals( act = lines( lt_rows ) exp = 1 ).
-    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-client_id exp = '000' ).
   ENDMETHOD.
 ENDCLASS.
 
@@ -463,146 +337,6 @@ CLASS lcl_assignments IMPLEMENTATION.
   ENDMETHOD.
 ENDCLASS.
 
-CLASS ltc_assignments DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
-  PRIVATE SECTION.
-    METHODS role_global FOR TESTING.
-    METHODS scope_isolation FOR TESTING.
-    METHODS user_and_role FOR TESTING.
-    METHODS origins_preserved FOR TESTING.
-    METHODS inclusive_dates FOR TESTING.
-    METHODS invalid_dates FOR TESTING.
-    METHODS invalid_endpoints FOR TESTING.
-    METHODS empty_assignments FOR TESTING.
-    METHODS missing_role FOR TESTING.
-    METHODS client_zero FOR TESTING.
-ENDCLASS.
-
-CLASS ltc_assignments IMPLEMENTATION.
-  METHOD role_global.
-    DATA(lo_demo) = NEW lcl_demo( ).
-    DATA(lt_rows) = lcl_assignments=>find(
-      it_roles = lo_demo->lif_inventory~list_roles( )
-      it_assignments = lo_demo->lif_inventory~list_assignments( )
-      iv_as_of = '20260101' iv_role = 'DEMO_READER' ).
-    cl_abap_unit_assert=>assert_equals( act = lines( lt_rows ) exp = 4 ).
-    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 3 ]-validity exp = 'EXPIRED' ).
-    LOOP AT lt_rows INTO DATA(ls_row).
-      cl_abap_unit_assert=>assert_equals( act = ls_row-role_status exp = 'OK' ).
-    ENDLOOP.
-  ENDMETHOD.
-
-  METHOD scope_isolation.
-    DATA(lo_demo) = NEW lcl_demo( ).
-    DATA(lt_rows) = lcl_assignments=>find(
-      it_roles = lo_demo->lif_inventory~list_roles( )
-      it_assignments = lo_demo->lif_inventory~list_assignments( )
-      iv_as_of = '20260101' iv_role = 'DEMO_READER'
-      iv_system = 'QAS' iv_client = '100' ).
-    cl_abap_unit_assert=>assert_equals( act = lines( lt_rows ) exp = 1 ).
-    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-system_id exp = 'QAS' ).
-    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-client_id exp = '100' ).
-  ENDMETHOD.
-
-  METHOD user_and_role.
-    DATA(lo_demo) = NEW lcl_demo( ).
-    DATA(lt_rows) = lcl_assignments=>find(
-      it_roles = lo_demo->lif_inventory~list_roles( )
-      it_assignments = lo_demo->lif_inventory~list_assignments( )
-      iv_as_of = '20260101' iv_user = 'DEMO_USER02' iv_role = 'DEMO_READER' ).
-    cl_abap_unit_assert=>assert_equals( act = lines( lt_rows ) exp = 1 ).
-    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-origin exp = 'COMPOSITE' ).
-    cl_abap_unit_assert=>assert_initial( lcl_assignments=>find(
-      it_roles = lo_demo->lif_inventory~list_roles( )
-      it_assignments = lo_demo->lif_inventory~list_assignments( )
-      iv_as_of = '20260101' iv_user = 'DEMO_USER' ) ).
-  ENDMETHOD.
-
-  METHOD origins_preserved.
-    DATA(lt_rows) = lcl_assignments=>find(
-      it_roles = VALUE #( )
-      it_assignments = VALUE #(
-        ( system_id = 'DEV' client_id = '100' user_name = 'DEMO_USER01'
-          role_name = 'DEMO_READER' valid_from = '20250101' valid_to = '99991231' origin = 'DIRECT' )
-        ( system_id = 'DEV' client_id = '100' user_name = 'DEMO_USER01'
-          role_name = 'DEMO_READER' valid_from = '20250101' valid_to = '99991231' origin = 'COMPOSITE' ) )
-      iv_as_of = '20260101' ).
-    cl_abap_unit_assert=>assert_equals( act = lines( lt_rows ) exp = 2 ).
-    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-origin exp = 'COMPOSITE' ).
-    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 2 ]-origin exp = 'DIRECT' ).
-  ENDMETHOD.
-
-  METHOD inclusive_dates.
-    DATA(lt_assignments) = VALUE ty_assignments(
-      ( valid_from = '20260101' valid_to = '20260131' ) ).
-    DATA(lt_rows) = lcl_assignments=>find(
-      it_roles = VALUE #( ) it_assignments = lt_assignments iv_as_of = '20260101' ).
-    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-validity exp = 'ACTIVE' ).
-    lt_rows = lcl_assignments=>find(
-      it_roles = VALUE #( ) it_assignments = lt_assignments iv_as_of = '20260131' ).
-    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-validity exp = 'ACTIVE' ).
-    lt_rows = lcl_assignments=>find(
-      it_roles = VALUE #( ) it_assignments = lt_assignments iv_as_of = '20251231' ).
-    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-validity exp = 'FUTURE' ).
-    lt_rows = lcl_assignments=>find(
-      it_roles = VALUE #( ) it_assignments = lt_assignments iv_as_of = '20260201' ).
-    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-validity exp = 'EXPIRED' ).
-  ENDMETHOD.
-
-  METHOD invalid_dates.
-    cl_abap_unit_assert=>assert_equals( act = lcl_assignments=>valid_date( '20240229' ) exp = abap_true ).
-    cl_abap_unit_assert=>assert_equals( act = lcl_assignments=>valid_date( '19000229' ) exp = abap_false ).
-    cl_abap_unit_assert=>assert_equals( act = lcl_assignments=>valid_date( '20260431' ) exp = abap_false ).
-    cl_abap_unit_assert=>assert_equals( act = lcl_assignments=>valid_date( '00000000' ) exp = abap_false ).
-    DATA(lt_assignments) = VALUE ty_assignments(
-      ( valid_from = '20260201' valid_to = '20260101' ) ).
-    DATA(lt_rows) = lcl_assignments=>find(
-      it_roles = VALUE #( ) it_assignments = lt_assignments iv_as_of = '20260101' ).
-    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-validity exp = 'INVALID' ).
-    lt_rows = lcl_assignments=>find(
-      it_roles = VALUE #( ) it_assignments = lt_assignments iv_as_of = '00000000' ).
-    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-validity exp = 'BAD_KEY_DATE' ).
-  ENDMETHOD.
-
-  METHOD invalid_endpoints.
-    DATA(lt_rows) = lcl_assignments=>find(
-      it_roles = VALUE #( )
-      it_assignments = VALUE #(
-        ( user_name = 'DEMO_USER01' valid_from = '00000000' valid_to = '99991231' )
-        ( user_name = 'DEMO_USER02' valid_from = '20260101' valid_to = '20260230' )
-        ( user_name = 'DEMO_USER03' valid_from = '20260101' valid_to = '20260101' ) )
-      iv_as_of = '20260101' ).
-    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-validity exp = 'INVALID' ).
-    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 2 ]-validity exp = 'INVALID' ).
-    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 3 ]-validity exp = 'ACTIVE' ).
-  ENDMETHOD.
-
-  METHOD empty_assignments.
-    cl_abap_unit_assert=>assert_initial( lcl_assignments=>find(
-      it_roles = VALUE #( ) it_assignments = VALUE #( )
-      iv_as_of = '20260101' iv_role = 'DEMO_READER' ) ).
-  ENDMETHOD.
-
-  METHOD missing_role.
-    DATA(lt_rows) = lcl_assignments=>find(
-      it_roles = VALUE #( ( system_id = 'QAS' client_id = '100' role_name = 'DEMO_READER' )
-                          ( system_id = 'DEV' client_id = '200' role_name = 'DEMO_READER' ) )
-      it_assignments = VALUE #( ( system_id = 'DEV' client_id = '100' role_name = 'DEMO_READER'
-                                  valid_from = '20250101' valid_to = '99991231' ) )
-      iv_as_of = '20260101' ).
-    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-role_status exp = 'MISSING' ).
-  ENDMETHOD.
-
-  METHOD client_zero.
-    DATA(lt_rows) = lcl_assignments=>find(
-      it_roles = VALUE #( )
-      it_assignments = VALUE #( ( system_id = 'DEV' client_id = '000' role_name = 'DEMO_READER' )
-                                ( system_id = 'DEV' client_id = '100' role_name = 'DEMO_READER' ) )
-      iv_as_of = '20260101' iv_system = 'DEV' iv_client = '000' ).
-    cl_abap_unit_assert=>assert_equals( act = lines( lt_rows ) exp = 1 ).
-    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-client_id exp = '000' ).
-  ENDMETHOD.
-ENDCLASS.
-
 CLASS lcl_compare DEFINITION FINAL.
   PUBLIC SECTION.
     TYPES: BEGIN OF ty_row,
@@ -637,94 +371,6 @@ CLASS lcl_compare IMPLEMENTATION.
         <ls_row>-status = 'DIFFERENT'.
       ENDIF.
     ENDLOOP.
-  ENDMETHOD.
-ENDCLASS.
-
-CLASS ltc_compare DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
-  PRIVATE SECTION.
-    METHODS compares_clients FOR TESTING.
-    METHODS changed_role_kind FOR TESTING.
-    METHODS empty_input FOR TESTING.
-ENDCLASS.
-
-CLASS ltc_compare IMPLEMENTATION.
-  METHOD compares_clients.
-    DATA(lo_search) = NEW lcl_search( NEW lcl_demo( ) ).
-    DATA(lt_dev) = lo_search->find( iv_system = 'DEV' iv_client = '100' ).
-    DATA(lt_qas) = lo_search->find( iv_system = 'QAS' iv_client = '100' ).
-    DATA(lt_result) = lcl_compare=>compare( it_left = lt_dev it_right = lt_qas ).
-    cl_abap_unit_assert=>assert_equals(
-      act = lt_result[ role_name = 'DEMO_READER' ]-status exp = 'MATCH' ).
-    cl_abap_unit_assert=>assert_equals(
-      act = lt_result[ role_name = 'DEMO_TEAM' ]-status exp = 'LEFT ONLY' ).
-    cl_abap_unit_assert=>assert_equals(
-      act = lt_result[ role_name = 'DEMO_REVIEW' ]-status exp = 'RIGHT ONLY' ).
-    lt_result = lcl_compare=>compare( it_left = lt_qas it_right = lt_dev ).
-    cl_abap_unit_assert=>assert_equals(
-      act = lt_result[ role_name = 'DEMO_TEAM' ]-status exp = 'RIGHT ONLY' ).
-  ENDMETHOD.
-
-  METHOD changed_role_kind.
-    DATA(lt_result) = lcl_compare=>compare(
-      it_left = VALUE #( ( role_name = 'DEMO_ROLE' role_kind = 'SINGLE' ) )
-      it_right = VALUE #( ( role_name = 'DEMO_ROLE' role_kind = 'COMPOSITE' ) ) ).
-    cl_abap_unit_assert=>assert_equals( act = lt_result[ 1 ]-status exp = 'DIFFERENT' ).
-  ENDMETHOD.
-
-  METHOD empty_input.
-    cl_abap_unit_assert=>assert_initial(
-      lcl_compare=>compare( it_left = VALUE #( ) it_right = VALUE #( ) ) ).
-  ENDMETHOD.
-ENDCLASS.
-
-CLASS ltc_integration DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
-  PRIVATE SECTION.
-    METHODS shared_inventory FOR TESTING.
-    METHODS composite_assignment_path FOR TESTING.
-ENDCLASS.
-
-CLASS ltc_integration IMPLEMENTATION.
-  METHOD shared_inventory.
-    DATA(lo_demo) = NEW lcl_demo( ).
-    DATA(lo_search) = NEW lcl_search( lo_demo ).
-    DATA(lt_roles) = lo_demo->lif_inventory~list_roles( ).
-    DATA(lt_links) = lo_demo->lif_inventory~list_memberships( ).
-    DATA(lt_assignments) = lo_demo->lif_inventory~list_assignments( ).
-    DATA(lt_dev) = lo_search->find( iv_system = 'DEV' iv_client = '100' ).
-    DATA(lt_qas) = lo_search->find( iv_system = 'QAS' iv_client = '100' ).
-    DATA(lt_diff) = lcl_compare=>compare( it_left = lt_dev it_right = lt_qas ).
-    cl_abap_unit_assert=>assert_equals( act = lines( lt_diff ) exp = 3 ).
-    DATA(lt_usage) = lcl_memberships=>find(
-      it_roles = lt_roles it_links = lt_links iv_role = 'DEMO_READER'
-      iv_reverse = abap_true iv_system = 'QAS' iv_client = '100' ).
-    cl_abap_unit_assert=>assert_equals( act = lt_usage[ 1 ]-composite_name exp = 'DEMO_REVIEW' ).
-    cl_abap_unit_assert=>assert_equals(
-      act = lt_diff[ role_name = lt_usage[ 1 ]-composite_name ]-status exp = 'RIGHT ONLY' ).
-    DATA(lt_users) = lcl_assignments=>find(
-      it_roles = lt_roles it_assignments = lt_assignments
-      iv_role = 'DEMO_READER' iv_system = 'QAS' iv_client = '100' iv_as_of = '20260101' ).
-    cl_abap_unit_assert=>assert_equals( act = lines( lt_users ) exp = 1 ).
-    cl_abap_unit_assert=>assert_equals( act = lt_users[ 1 ]-role_status exp = 'OK' ).
-  ENDMETHOD.
-
-  METHOD composite_assignment_path.
-    DATA(lo_demo) = NEW lcl_demo( ).
-    DATA(lt_roles) = lo_demo->lif_inventory~list_roles( ).
-    DATA(lt_links) = lo_demo->lif_inventory~list_memberships( ).
-    DATA(lt_users) = lcl_assignments=>find(
-      it_roles = lt_roles it_assignments = lo_demo->lif_inventory~list_assignments( )
-      iv_user = 'DEMO_USER02' iv_as_of = '20260101'
-      iv_system = 'DEV' iv_client = '100' ).
-    cl_abap_unit_assert=>assert_equals( act = lines( lt_users ) exp = 2 ).
-    READ TABLE lt_users INTO DATA(ls_direct) WITH KEY origin = 'DIRECT'.
-    cl_abap_unit_assert=>assert_subrc( exp = 0 ).
-    READ TABLE lt_users INTO DATA(ls_indirect) WITH KEY origin = 'COMPOSITE'.
-    cl_abap_unit_assert=>assert_subrc( exp = 0 ).
-    DATA(lt_members) = lcl_memberships=>find(
-      it_roles = lt_roles it_links = lt_links iv_role = ls_direct-role_name
-      iv_reverse = abap_false iv_system = ls_direct-system_id iv_client = ls_direct-client_id ).
-    cl_abap_unit_assert=>assert_equals( act = lines( lt_members ) exp = 1 ).
-    cl_abap_unit_assert=>assert_equals( act = lt_members[ 1 ]-member_name exp = ls_indirect-role_name ).
   ENDMETHOD.
 ENDCLASS.
 
@@ -886,193 +532,6 @@ CLASS lcl_migration IMPLEMENTATION.
   ENDMETHOD.
 ENDCLASS.
 
-CLASS ltc_migration DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
-  PRIVATE SECTION.
-    METHODS scoped_plan FOR TESTING.
-    METHODS deterministic FOR TESTING.
-    METHODS target_collision FOR TESTING.
-    METHODS source_missing FOR TESTING.
-    METHODS same_role FOR TESTING.
-    METHODS expired_history FOR TESTING.
-    METHODS invalid_reference FOR TESTING.
-    METHODS dangling_target FOR TESTING.
-    METHODS delete_gate_order FOR TESTING.
-    METHODS future_assignment FOR TESTING.
-    METHODS other_scope_target FOR TESTING.
-    METHODS ambiguous_parent FOR TESTING.
-ENDCLASS.
-
-CLASS ltc_migration IMPLEMENTATION.
-  METHOD scoped_plan.
-    DATA(lo_demo) = NEW lcl_demo( ).
-    DATA(lt_steps) = lcl_migration=>preview(
-      it_roles = lo_demo->lif_inventory~list_roles( )
-      it_links = lo_demo->lif_inventory~list_memberships( )
-      it_assignments = lo_demo->lif_inventory~list_assignments( )
-      iv_system = 'DEV' iv_client = '100' iv_old = 'DEMO_READER'
-      iv_new = 'DEMO_NEW' iv_date = '20260101' ).
-    cl_abap_unit_assert=>assert_equals( act = lines( lt_steps ) exp = 11 ).
-    cl_abap_unit_assert=>assert_equals( act = lt_steps[ action = 'ADD_MEMBERSHIP' ]-object_name exp = 'DEMO_TEAM' ).
-    cl_abap_unit_assert=>assert_equals( act = lt_steps[ action = 'ADD_DIRECT' ]-object_name exp = 'DEMO_USER01' ).
-    cl_abap_unit_assert=>assert_equals( act = lt_steps[ action = 'ADD_DIRECT' ]-valid_from exp = '20250101' ).
-    cl_abap_unit_assert=>assert_equals( act = lt_steps[ action = 'REVIEW_INHERITED' ]-object_name exp = 'DEMO_USER02' ).
-    LOOP AT lt_steps INTO DATA(ls_step).
-      cl_abap_unit_assert=>assert_equals( act = ls_step-system_id exp = 'DEV' ).
-      cl_abap_unit_assert=>assert_equals( act = ls_step-client_id exp = '100' ).
-    ENDLOOP.
-  ENDMETHOD.
-
-  METHOD deterministic.
-    DATA(lo_demo) = NEW lcl_demo( ).
-    DATA(lt_roles) = lo_demo->lif_inventory~list_roles( ).
-    DATA(lt_links) = lo_demo->lif_inventory~list_memberships( ).
-    DATA(lt_assign) = lo_demo->lif_inventory~list_assignments( ).
-    DATA(lt_first) = lcl_migration=>preview(
-      it_roles = lt_roles it_links = lt_links it_assignments = lt_assign
-      iv_system = 'DEV' iv_client = '100' iv_old = 'DEMO_READER'
-      iv_new = 'DEMO_NEW' iv_date = '20260101' ).
-    DATA(lt_second) = lcl_migration=>preview(
-      it_roles = lt_roles it_links = lt_links it_assignments = lt_assign
-      iv_system = 'DEV' iv_client = '100' iv_old = 'DEMO_READER'
-      iv_new = 'DEMO_NEW' iv_date = '20260101' ).
-    cl_abap_unit_assert=>assert_equals( act = lt_first exp = lt_second ).
-    cl_abap_unit_assert=>assert_equals( act = lt_roles exp = lo_demo->lif_inventory~list_roles( ) ).
-    cl_abap_unit_assert=>assert_equals( act = lt_links exp = lo_demo->lif_inventory~list_memberships( ) ).
-    cl_abap_unit_assert=>assert_equals( act = lt_assign exp = lo_demo->lif_inventory~list_assignments( ) ).
-  ENDMETHOD.
-
-  METHOD target_collision.
-    DATA(lo_demo) = NEW lcl_demo( ).
-    DATA(lt_steps) = lcl_migration=>preview(
-      it_roles = lo_demo->lif_inventory~list_roles( )
-      it_links = lo_demo->lif_inventory~list_memberships( )
-      it_assignments = lo_demo->lif_inventory~list_assignments( )
-      iv_system = 'DEV' iv_client = '100' iv_old = 'DEMO_READER'
-      iv_new = 'DEMO_TEAM' iv_date = '20260101' ).
-    cl_abap_unit_assert=>assert_equals( act = lt_steps[ action = 'CHECK_TARGET' ]-status exp = 'BLOCKED' ).
-    LOOP AT lt_steps INTO DATA(ls_step).
-      cl_abap_unit_assert=>assert_equals( act = ls_step-status exp = 'BLOCKED' ).
-    ENDLOOP.
-  ENDMETHOD.
-
-  METHOD source_missing.
-    DATA(lo_demo) = NEW lcl_demo( ).
-    DATA(lt_steps) = lcl_migration=>preview(
-      it_roles = lo_demo->lif_inventory~list_roles( )
-      it_links = VALUE #( ) it_assignments = VALUE #( )
-      iv_system = 'QAS' iv_client = '100' iv_old = 'DEMO_TEAM'
-      iv_new = 'DEMO_NEW' iv_date = '20260101' ).
-    cl_abap_unit_assert=>assert_equals( act = lines( lt_steps ) exp = 1 ).
-    cl_abap_unit_assert=>assert_equals( act = lt_steps[ 1 ]-action exp = 'CHECK_SOURCE' ).
-  ENDMETHOD.
-
-  METHOD same_role.
-    DATA(lo_demo) = NEW lcl_demo( ).
-    DATA(lt_steps) = lcl_migration=>preview(
-      it_roles = lo_demo->lif_inventory~list_roles( )
-      it_links = VALUE #( ) it_assignments = VALUE #( )
-      iv_system = 'DEV' iv_client = '100' iv_old = 'DEMO_READER'
-      iv_new = 'DEMO_READER' iv_date = '20260101' ).
-    cl_abap_unit_assert=>assert_equals( act = lt_steps[ action = 'CHECK_INPUT' ]-status exp = 'BLOCKED' ).
-  ENDMETHOD.
-
-  METHOD expired_history.
-    DATA(lo_demo) = NEW lcl_demo( ).
-    DATA(lt_steps) = lcl_migration=>preview(
-      it_roles = lo_demo->lif_inventory~list_roles( )
-      it_links = lo_demo->lif_inventory~list_memberships( )
-      it_assignments = lo_demo->lif_inventory~list_assignments( )
-      iv_system = 'DEV' iv_client = '200' iv_old = 'DEMO_READER'
-      iv_new = 'DEMO_NEW' iv_date = '20260101' ).
-    cl_abap_unit_assert=>assert_equals( act = lt_steps[ action = 'REVIEW_HISTORY' ]-valid_to exp = '20241231' ).
-    READ TABLE lt_steps TRANSPORTING NO FIELDS WITH KEY action = 'ADD_DIRECT'.
-    cl_abap_unit_assert=>assert_equals( act = sy-subrc exp = 4 ).
-  ENDMETHOD.
-
-  METHOD invalid_reference.
-    DATA(lo_demo) = NEW lcl_demo( ).
-    DATA(lt_steps) = lcl_migration=>preview(
-      it_roles = lo_demo->lif_inventory~list_roles( )
-      it_links = VALUE #( ( system_id = 'DEV' client_id = '100'
-                            composite_name = 'DEMO_REVIEW' member_name = 'DEMO_READER' ) )
-      it_assignments = VALUE #( ( system_id = 'DEV' client_id = '100' user_name = 'DEMO_USER01'
-        role_name = 'DEMO_READER' valid_from = '20260201' valid_to = '20260101' origin = 'DIRECT' ) )
-      iv_system = 'DEV' iv_client = '100' iv_old = 'DEMO_READER'
-      iv_new = 'DEMO_NEW' iv_date = '20260101' ).
-    cl_abap_unit_assert=>assert_equals( act = lines( lt_steps ) exp = 2 ).
-    cl_abap_unit_assert=>assert_equals( act = lt_steps[ action = 'CHECK_MEMBERSHIP' ]-status exp = 'BLOCKED' ).
-    cl_abap_unit_assert=>assert_equals( act = lt_steps[ action = 'CHECK_ASSIGNMENT' ]-status exp = 'BLOCKED' ).
-  ENDMETHOD.
-
-  METHOD dangling_target.
-    DATA(lo_demo) = NEW lcl_demo( ).
-    DATA(lt_steps) = lcl_migration=>preview(
-      it_roles = lo_demo->lif_inventory~list_roles( )
-      it_links = VALUE #( ( system_id = 'DEV' client_id = '100'
-                            composite_name = 'DEMO_TEAM' member_name = 'DEMO_NEW' ) )
-      it_assignments = VALUE #( )
-      iv_system = 'DEV' iv_client = '100' iv_old = 'DEMO_READER'
-      iv_new = 'DEMO_NEW' iv_date = '20260101' ).
-    cl_abap_unit_assert=>assert_equals( act = lines( lt_steps ) exp = 1 ).
-    cl_abap_unit_assert=>assert_equals( act = lt_steps[ 1 ]-status exp = 'BLOCKED' ).
-  ENDMETHOD.
-
-  METHOD future_assignment.
-    DATA(lo_demo) = NEW lcl_demo( ).
-    DATA(lt_steps) = lcl_migration=>preview(
-      it_roles = lo_demo->lif_inventory~list_roles( )
-      it_links = VALUE #( )
-      it_assignments = VALUE #( ( system_id = 'DEV' client_id = '100' user_name = 'DEMO_USER01'
-        role_name = 'DEMO_READER' valid_from = '20270101' valid_to = '20271231' origin = 'DIRECT' ) )
-      iv_system = 'DEV' iv_client = '100' iv_old = 'DEMO_READER'
-      iv_new = 'DEMO_NEW' iv_date = '20260101' ).
-    cl_abap_unit_assert=>assert_equals( act = lt_steps[ action = 'ADD_DIRECT' ]-valid_from exp = '20270101' ).
-    cl_abap_unit_assert=>assert_equals( act = lt_steps[ action = 'ADD_DIRECT' ]-valid_to exp = '20271231' ).
-  ENDMETHOD.
-
-  METHOD other_scope_target.
-    DATA(lo_demo) = NEW lcl_demo( ).
-    DATA(lt_steps) = lcl_migration=>preview(
-      it_roles = lo_demo->lif_inventory~list_roles( )
-      it_links = lo_demo->lif_inventory~list_memberships( )
-      it_assignments = lo_demo->lif_inventory~list_assignments( )
-      iv_system = 'DEV' iv_client = '100' iv_old = 'DEMO_READER'
-      iv_new = 'DEMO_REVIEW' iv_date = '20260101' ).
-    cl_abap_unit_assert=>assert_equals( act = lt_steps[ 1 ]-action exp = 'COPY_ROLE' ).
-  ENDMETHOD.
-
-  METHOD ambiguous_parent.
-    DATA(lo_demo) = NEW lcl_demo( ).
-    DATA(lt_roles) = lo_demo->lif_inventory~list_roles( ).
-    APPEND VALUE #( system_id = 'DEV' client_id = '100'
-      role_name = 'DEMO_TEAM' role_kind = 'SINGLE' ) TO lt_roles.
-    DATA(lt_steps) = lcl_migration=>preview(
-      it_roles = lt_roles it_links = lo_demo->lif_inventory~list_memberships( )
-      it_assignments = lo_demo->lif_inventory~list_assignments( )
-      iv_system = 'DEV' iv_client = '100' iv_old = 'DEMO_READER'
-      iv_new = 'DEMO_NEW' iv_date = '20260101' ).
-    cl_abap_unit_assert=>assert_equals( act = lines( lt_steps ) exp = 1 ).
-    cl_abap_unit_assert=>assert_equals( act = lt_steps[ 1 ]-action exp = 'CHECK_MEMBERSHIP' ).
-    cl_abap_unit_assert=>assert_equals( act = lt_steps[ 1 ]-status exp = 'BLOCKED' ).
-  ENDMETHOD.
-
-  METHOD delete_gate_order.
-    DATA(lo_demo) = NEW lcl_demo( ).
-    DATA(lt_steps) = lcl_migration=>preview(
-      it_roles = lo_demo->lif_inventory~list_roles( )
-      it_links = lo_demo->lif_inventory~list_memberships( )
-      it_assignments = lo_demo->lif_inventory~list_assignments( )
-      iv_system = 'DEV' iv_client = '100' iv_old = 'DEMO_READER'
-      iv_new = 'DEMO_NEW' iv_date = '20260101' ).
-    DATA(ls_prepare) = lt_steps[ action = 'CTS_DELETE_PREPARE' ].
-    DATA(ls_delete) = lt_steps[ action = 'DELETE_OLD_ROLE' ].
-    DATA(ls_verify) = lt_steps[ action = 'VERIFY_NEW' ].
-    cl_abap_unit_assert=>assert_equals( act = xsdbool( ls_verify-step_no < ls_prepare-step_no ) exp = abap_true ).
-    cl_abap_unit_assert=>assert_equals( act = xsdbool( ls_prepare-step_no < ls_delete-step_no ) exp = abap_true ).
-    cl_abap_unit_assert=>assert_equals( act = ls_delete-status exp = 'MANUAL_GATE' ).
-  ENDMETHOD.
-ENDCLASS.
-
 CLASS lcl_demo_audit DEFINITION FINAL.
   PUBLIC SECTION.
     TYPES ty_actor TYPE c LENGTH 12.
@@ -1208,160 +667,6 @@ CLASS lcl_demo_audit IMPLEMENTATION.
   ENDMETHOD.
 ENDCLASS.
 
-CLASS ltc_demo_audit DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
-  PRIVATE SECTION.
-    DATA mt_plan TYPE lcl_migration=>ty_steps.
-    METHODS setup.
-    METHODS approval FOR TESTING.
-    METHODS rejection FOR TESTING.
-    METHODS self_approval FOR TESTING.
-    METHODS blocked_plan FOR TESTING.
-    METHODS stale_plan FOR TESTING.
-    METHODS repeat_decision FOR TESTING.
-    METHODS missing_reason FOR TESTING.
-    METHODS scope_mismatch FOR TESTING.
-    METHODS immutable_snapshot FOR TESTING.
-    METHODS unknown_actor FOR TESTING.
-    METHODS unknown_status FOR TESTING.
-    METHODS empty_preview FOR TESTING.
-    METHODS invalid_decision FOR TESTING.
-ENDCLASS.
-
-CLASS ltc_demo_audit IMPLEMENTATION.
-  METHOD setup.
-    DATA(lo_demo) = NEW lcl_demo( ).
-    mt_plan = lcl_migration=>preview(
-      it_roles = lo_demo->lif_inventory~list_roles( )
-      it_links = lo_demo->lif_inventory~list_memberships( )
-      it_assignments = lo_demo->lif_inventory~list_assignments( )
-      iv_system = 'DEV' iv_client = '100' iv_old = 'DEMO_READER'
-      iv_new = 'DEMO_NEW' iv_date = '20260101' ).
-  ENDMETHOD.
-
-  METHOD approval.
-    DATA(lo_audit) = NEW lcl_demo_audit( mt_plan ).
-    cl_abap_unit_assert=>assert_equals( act = lo_audit->state( ) exp = 'OPEN' ).
-    DATA(lv_ok) = lo_audit->decide( it_current = mt_plan
-      iv_actor = lcl_demo_audit=>c_reviewer iv_decision = 'A' iv_reason = 'Demo review' ).
-    cl_abap_unit_assert=>assert_equals( act = lv_ok exp = abap_true ).
-    cl_abap_unit_assert=>assert_equals( act = lo_audit->state( ) exp = 'DEMO_APPROVED' ).
-    DATA(lt_events) = lo_audit->history( ).
-    cl_abap_unit_assert=>assert_equals( act = lines( lt_events ) exp = 2 ).
-    cl_abap_unit_assert=>assert_equals( act = lt_events[ 1 ]-actor exp = lcl_demo_audit=>c_author ).
-    cl_abap_unit_assert=>assert_equals( act = lt_events[ 2 ]-seq_no exp = 2 ).
-    cl_abap_unit_assert=>assert_equals( act = lt_events[ 2 ]-reason exp = 'Demo review' ).
-    cl_abap_unit_assert=>assert_equals( act = lt_events[ 2 ]-system_id exp = 'DEV' ).
-    cl_abap_unit_assert=>assert_equals( act = lt_events[ 2 ]-client_id exp = '100' ).
-    cl_abap_unit_assert=>assert_not_initial( lt_events[ 2 ]-event_time ).
-  ENDMETHOD.
-
-  METHOD rejection.
-    DATA(lo_audit) = NEW lcl_demo_audit( mt_plan ).
-    DATA(lv_ok) = lo_audit->decide( it_current = mt_plan
-      iv_actor = lcl_demo_audit=>c_reviewer iv_decision = 'R' iv_reason = 'Demo rejection' ).
-    cl_abap_unit_assert=>assert_equals( act = lv_ok exp = abap_true ).
-    cl_abap_unit_assert=>assert_equals( act = lo_audit->state( ) exp = 'DEMO_REJECTED' ).
-  ENDMETHOD.
-
-  METHOD self_approval.
-    DATA(lo_audit) = NEW lcl_demo_audit( mt_plan ).
-    DATA(lv_ok) = lo_audit->decide( it_current = mt_plan
-      iv_actor = lcl_demo_audit=>c_author iv_decision = 'A' iv_reason = 'Self review' ).
-    cl_abap_unit_assert=>assert_initial( lv_ok ).
-    cl_abap_unit_assert=>assert_equals( act = lo_audit->state( ) exp = 'OPEN' ).
-    DATA(lt_events) = lo_audit->history( ).
-    cl_abap_unit_assert=>assert_equals( act = lt_events[ 2 ]-event_kind exp = 'REFUSED' ).
-  ENDMETHOD.
-
-  METHOD blocked_plan.
-    mt_plan[ 1 ]-status = 'BLOCKED'.
-    DATA(lo_audit) = NEW lcl_demo_audit( mt_plan ).
-    DATA(lv_ok) = lo_audit->decide( it_current = mt_plan
-      iv_actor = lcl_demo_audit=>c_reviewer iv_decision = 'A' iv_reason = 'Blocked demo' ).
-    cl_abap_unit_assert=>assert_initial( lv_ok ).
-    cl_abap_unit_assert=>assert_equals( act = lo_audit->state( ) exp = 'BLOCKED' ).
-  ENDMETHOD.
-
-  METHOD stale_plan.
-    DATA(lo_audit) = NEW lcl_demo_audit( mt_plan ).
-    DATA(lt_changed) = mt_plan.
-    lt_changed[ 1 ]-note = 'Changed preview'.
-    DATA(lv_ok) = lo_audit->decide( it_current = lt_changed
-      iv_actor = lcl_demo_audit=>c_reviewer iv_decision = 'A' iv_reason = 'Changed data' ).
-    cl_abap_unit_assert=>assert_initial( lv_ok ).
-    cl_abap_unit_assert=>assert_equals( act = lo_audit->state( ) exp = 'STALE' ).
-  ENDMETHOD.
-
-  METHOD repeat_decision.
-    DATA(lo_audit) = NEW lcl_demo_audit( mt_plan ).
-    DATA(lv_ok) = lo_audit->decide( it_current = mt_plan
-      iv_actor = lcl_demo_audit=>c_reviewer iv_decision = 'A' iv_reason = 'First decision' ).
-    cl_abap_unit_assert=>assert_equals( act = lv_ok exp = abap_true ).
-    lv_ok = lo_audit->decide( it_current = mt_plan
-      iv_actor = lcl_demo_audit=>c_reviewer iv_decision = 'R' iv_reason = 'Second decision' ).
-    cl_abap_unit_assert=>assert_initial( lv_ok ).
-    cl_abap_unit_assert=>assert_equals( act = lo_audit->state( ) exp = 'DEMO_APPROVED' ).
-    DATA(lt_events) = lo_audit->history( ).
-    cl_abap_unit_assert=>assert_equals( act = lines( lt_events ) exp = 3 ).
-  ENDMETHOD.
-
-  METHOD missing_reason.
-    DATA(lo_audit) = NEW lcl_demo_audit( mt_plan ).
-    DATA(lv_ok) = lo_audit->decide( it_current = mt_plan
-      iv_actor = lcl_demo_audit=>c_reviewer iv_decision = 'A' iv_reason = space ).
-    cl_abap_unit_assert=>assert_initial( lv_ok ).
-    cl_abap_unit_assert=>assert_equals( act = lo_audit->state( ) exp = 'OPEN' ).
-  ENDMETHOD.
-
-  METHOD scope_mismatch.
-    mt_plan[ 2 ]-client_id = '200'.
-    DATA(lo_audit) = NEW lcl_demo_audit( mt_plan ).
-    cl_abap_unit_assert=>assert_equals( act = lo_audit->state( ) exp = 'BLOCKED' ).
-  ENDMETHOD.
-
-  METHOD unknown_actor.
-    DATA(lo_audit) = NEW lcl_demo_audit( mt_plan ).
-    DATA(lv_ok) = lo_audit->decide( it_current = mt_plan
-      iv_actor = 'OTHER' iv_decision = 'A' iv_reason = 'Unknown actor' ).
-    cl_abap_unit_assert=>assert_initial( lv_ok ).
-    cl_abap_unit_assert=>assert_equals( act = lo_audit->state( ) exp = 'OPEN' ).
-  ENDMETHOD.
-
-  METHOD unknown_status.
-    mt_plan[ 1 ]-status = 'UNEXPECTED'.
-    DATA(lo_audit) = NEW lcl_demo_audit( mt_plan ).
-    cl_abap_unit_assert=>assert_equals( act = lo_audit->state( ) exp = 'BLOCKED' ).
-  ENDMETHOD.
-
-  METHOD empty_preview.
-    DATA(lo_audit) = NEW lcl_demo_audit( VALUE #( ) ).
-    cl_abap_unit_assert=>assert_equals( act = lo_audit->state( ) exp = 'BLOCKED' ).
-    DATA(lt_events) = lo_audit->history( ).
-    cl_abap_unit_assert=>assert_equals( act = lines( lt_events ) exp = 1 ).
-  ENDMETHOD.
-
-  METHOD invalid_decision.
-    DATA(lo_audit) = NEW lcl_demo_audit( mt_plan ).
-    DATA(lv_ok) = lo_audit->decide( it_current = mt_plan
-      iv_actor = lcl_demo_audit=>c_reviewer iv_decision = 'X' iv_reason = 'Invalid choice' ).
-    cl_abap_unit_assert=>assert_initial( lv_ok ).
-    cl_abap_unit_assert=>assert_equals( act = lo_audit->state( ) exp = 'OPEN' ).
-  ENDMETHOD.
-
-  METHOD immutable_snapshot.
-    DATA(lo_audit) = NEW lcl_demo_audit( mt_plan ).
-    DATA(lt_original) = mt_plan.
-    mt_plan[ 1 ]-note = 'Caller changed data'.
-    DATA(lt_events) = lo_audit->history( ).
-    CLEAR lt_events.
-    DATA(lv_ok) = lo_audit->decide( it_current = lt_original
-      iv_actor = lcl_demo_audit=>c_reviewer iv_decision = 'A' iv_reason = 'Original snapshot' ).
-    cl_abap_unit_assert=>assert_equals( act = lv_ok exp = abap_true ).
-    lt_events = lo_audit->history( ).
-    cl_abap_unit_assert=>assert_equals( act = lines( lt_events ) exp = 2 ).
-  ENDMETHOD.
-ENDCLASS.
-
 CLASS lcl_batch_migration DEFINITION FINAL.
   PUBLIC SECTION.
     TYPES ty_scope_key TYPE c LENGTH 7.
@@ -1484,216 +789,6 @@ CLASS lcl_batch_migration IMPLEMENTATION.
       lv_index = lv_index + 1.
       <ls_step>-step_no = lv_index.
     ENDLOOP.
-  ENDMETHOD.
-ENDCLASS.
-
-CLASS ltc_batch_migration DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
-  PRIVATE SECTION.
-    DATA mt_roles TYPE ty_roles.
-    DATA mt_links TYPE ty_memberships.
-    DATA mt_assign TYPE ty_assignments.
-    METHODS setup.
-    METHODS exact_selection FOR TESTING.
-    METHODS invalid_selection FOR TESTING.
-    METHODS empty_selection FOR TESTING.
-    METHODS all_scopes FOR TESTING.
-    METHODS collision_holds_all FOR TESTING.
-    METHODS missing_source FOR TESTING.
-    METHODS unknown_scope FOR TESTING.
-    METHODS stable_order FOR TESTING.
-    METHODS explicit_client_zero FOR TESTING.
-    METHODS malformed_core_scope FOR TESTING.
-    METHODS all_scopes_blocked FOR TESTING.
-    METHODS invalid_dependency_holds FOR TESTING.
-ENDCLASS.
-
-CLASS ltc_batch_migration IMPLEMENTATION.
-  METHOD setup.
-    DATA(lo_demo) = NEW lcl_demo( ).
-    mt_roles = lo_demo->lif_inventory~list_roles( ).
-    mt_links = lo_demo->lif_inventory~list_memberships( ).
-    mt_assign = lo_demo->lif_inventory~list_assignments( ).
-  ENDMETHOD.
-
-  METHOD exact_selection.
-    DATA lt_scopes TYPE lcl_batch_migration=>ty_scopes.
-    DATA lv_error TYPE string.
-    lcl_batch_migration=>validate_selection(
-      EXPORTING it_selection = VALUE #( ( sign = 'I' option = 'EQ' low = 'QAS/100' )
-                                        ( sign = 'I' option = 'EQ' low = 'DEV/100' )
-                                        ( sign = 'I' option = 'EQ' low = 'DEV/100' ) )
-      IMPORTING et_scopes = lt_scopes ev_error = lv_error ).
-    cl_abap_unit_assert=>assert_initial( lv_error ).
-    cl_abap_unit_assert=>assert_equals( act = lines( lt_scopes ) exp = 2 ).
-    cl_abap_unit_assert=>assert_equals( act = lt_scopes[ 1 ] exp = 'DEV/100' ).
-    cl_abap_unit_assert=>assert_equals( act = lt_scopes[ 2 ] exp = 'QAS/100' ).
-  ENDMETHOD.
-
-  METHOD invalid_selection.
-    DATA lt_scopes TYPE lcl_batch_migration=>ty_scopes.
-    DATA lv_error TYPE string.
-    DATA(lt_bad) = VALUE lcl_batch_migration=>ty_selection(
-      ( sign = 'I' option = 'CP' low = 'DEV/*' )
-      ( sign = 'E' option = 'EQ' low = 'DEV/100' )
-      ( sign = 'I' option = 'BT' low = 'DEV/100' high = 'DEV/200' )
-      ( sign = 'I' option = 'EQ' low = 'DEV/10X' )
-      ( sign = 'I' option = 'EQ' low = 'DEV100' )
-      ( sign = 'I' option = 'EQ' low = 'DEV/100' high = 'DEV/200' ) ).
-    LOOP AT lt_bad INTO DATA(ls_bad).
-      lcl_batch_migration=>validate_selection(
-        EXPORTING it_selection = VALUE #( ( sign = 'I' option = 'EQ' low = 'QAS/100' ) ( ls_bad ) )
-        IMPORTING et_scopes = lt_scopes ev_error = lv_error ).
-      cl_abap_unit_assert=>assert_not_initial( lv_error ).
-      cl_abap_unit_assert=>assert_initial( lt_scopes ).
-    ENDLOOP.
-  ENDMETHOD.
-
-  METHOD empty_selection.
-    DATA lt_scopes TYPE lcl_batch_migration=>ty_scopes.
-    DATA lv_error TYPE string.
-    lcl_batch_migration=>validate_selection(
-      EXPORTING it_selection = VALUE #( )
-      IMPORTING et_scopes = lt_scopes ev_error = lv_error ).
-    cl_abap_unit_assert=>assert_not_initial( lv_error ).
-    cl_abap_unit_assert=>assert_initial( lt_scopes ).
-    DATA(lt_steps) = lcl_batch_migration=>preview(
-      it_roles = mt_roles it_links = mt_links it_assignments = mt_assign
-      it_scopes = lt_scopes iv_old = 'DEMO_READER' iv_new = 'DEMO_NEW' iv_date = '20260101' ).
-    cl_abap_unit_assert=>assert_equals( act = lt_steps[ 1 ]-status exp = 'BLOCKED' ).
-  ENDMETHOD.
-
-  METHOD all_scopes.
-    DATA(lt_steps) = lcl_batch_migration=>preview(
-      it_roles = mt_roles it_links = mt_links it_assignments = mt_assign
-      it_scopes = VALUE #( ( 'DEV/100' ) ( 'DEV/200' ) ( 'QAS/100' ) )
-      iv_old = 'DEMO_READER' iv_new = 'DEMO_NEW' iv_date = '20260101' ).
-    DATA lv_copies TYPE i.
-    DATA lv_index TYPE i.
-    LOOP AT lt_steps INTO DATA(ls_step).
-      lv_index = lv_index + 1.
-      cl_abap_unit_assert=>assert_equals( act = ls_step-step_no exp = lv_index ).
-      IF ls_step-action = 'COPY_ROLE'.
-        lv_copies = lv_copies + 1.
-      ENDIF.
-      IF ls_step-system_id = 'DEV' AND ls_step-client_id = '200'.
-        cl_abap_unit_assert=>assert_equals(
-          act = xsdbool( ls_step-action <> 'ADD_DIRECT' ) exp = abap_true ).
-      ENDIF.
-    ENDLOOP.
-    cl_abap_unit_assert=>assert_equals( act = lv_copies exp = 3 ).
-    READ TABLE lt_steps TRANSPORTING NO FIELDS WITH KEY system_id = 'DEV'
-      client_id = '200' action = 'REVIEW_HISTORY'.
-    cl_abap_unit_assert=>assert_subrc( exp = 0 ).
-    READ TABLE lt_steps TRANSPORTING NO FIELDS WITH KEY system_id = 'QAS'
-      client_id = '100' action = 'ADD_MEMBERSHIP' object_name = 'DEMO_REVIEW'.
-    cl_abap_unit_assert=>assert_subrc( exp = 0 ).
-  ENDMETHOD.
-
-  METHOD collision_holds_all.
-    DATA(lt_steps) = lcl_batch_migration=>preview(
-      it_roles = mt_roles it_links = mt_links it_assignments = mt_assign
-      it_scopes = VALUE #( ( 'DEV/100' ) ( 'QAS/100' ) )
-      iv_old = 'DEMO_READER' iv_new = 'DEMO_REVIEW' iv_date = '20260101' ).
-    READ TABLE lt_steps TRANSPORTING NO FIELDS WITH KEY system_id = 'DEV' status = 'HELD'.
-    cl_abap_unit_assert=>assert_subrc( exp = 0 ).
-    READ TABLE lt_steps TRANSPORTING NO FIELDS WITH KEY system_id = 'QAS'
-      action = 'CHECK_TARGET' status = 'BLOCKED'.
-    cl_abap_unit_assert=>assert_subrc( exp = 0 ).
-    LOOP AT lt_steps INTO DATA(ls_step).
-      cl_abap_unit_assert=>assert_equals(
-        act = xsdbool( ls_step-status = 'BLOCKED' OR ls_step-status = 'HELD' ) exp = abap_true ).
-    ENDLOOP.
-  ENDMETHOD.
-
-  METHOD missing_source.
-    DELETE mt_roles WHERE system_id = 'QAS' AND role_name = 'DEMO_READER'.
-    DATA(lt_steps) = lcl_batch_migration=>preview(
-      it_roles = mt_roles it_links = mt_links it_assignments = mt_assign
-      it_scopes = VALUE #( ( 'DEV/100' ) ( 'QAS/100' ) )
-      iv_old = 'DEMO_READER' iv_new = 'DEMO_NEW' iv_date = '20260101' ).
-    READ TABLE lt_steps TRANSPORTING NO FIELDS WITH KEY system_id = 'QAS'
-      action = 'CHECK_SOURCE' status = 'BLOCKED'.
-    cl_abap_unit_assert=>assert_subrc( exp = 0 ).
-    READ TABLE lt_steps TRANSPORTING NO FIELDS WITH KEY system_id = 'DEV' status = 'HELD'.
-    cl_abap_unit_assert=>assert_subrc( exp = 0 ).
-  ENDMETHOD.
-
-  METHOD unknown_scope.
-    DATA(lt_steps) = lcl_batch_migration=>preview(
-      it_roles = mt_roles it_links = mt_links it_assignments = mt_assign
-      it_scopes = VALUE #( ( 'DEV/999' ) )
-      iv_old = 'DEMO_READER' iv_new = 'DEMO_NEW' iv_date = '20260101' ).
-    cl_abap_unit_assert=>assert_equals( act = lt_steps[ 1 ]-client_id exp = '999' ).
-    cl_abap_unit_assert=>assert_equals( act = lt_steps[ 1 ]-status exp = 'BLOCKED' ).
-  ENDMETHOD.
-
-  METHOD stable_order.
-    DATA(lt_first) = lcl_batch_migration=>preview(
-      it_roles = mt_roles it_links = mt_links it_assignments = mt_assign
-      it_scopes = VALUE #( ( 'QAS/100' ) ( 'DEV/100' ) )
-      iv_old = 'DEMO_READER' iv_new = 'DEMO_NEW' iv_date = '20260101' ).
-    DATA(lt_second) = lcl_batch_migration=>preview(
-      it_roles = mt_roles it_links = mt_links it_assignments = mt_assign
-      it_scopes = VALUE #( ( 'DEV/100' ) ( 'QAS/100' ) )
-      iv_old = 'DEMO_READER' iv_new = 'DEMO_NEW' iv_date = '20260101' ).
-    cl_abap_unit_assert=>assert_equals( act = lt_first exp = lt_second ).
-    cl_abap_unit_assert=>assert_equals( act = lt_first[ 1 ]-system_id exp = 'DEV' ).
-  ENDMETHOD.
-
-  METHOD explicit_client_zero.
-    APPEND VALUE #( system_id = 'DEV' client_id = '000' role_name = 'DEMO_READER'
-      role_kind = 'SINGLE' ) TO mt_roles.
-    DATA(lt_steps) = lcl_batch_migration=>preview(
-      it_roles = mt_roles it_links = mt_links it_assignments = mt_assign
-      it_scopes = VALUE #( ( 'DEV/000' ) )
-      iv_old = 'DEMO_READER' iv_new = 'DEMO_NEW' iv_date = '20260101' ).
-    cl_abap_unit_assert=>assert_equals( act = lt_steps[ 1 ]-client_id exp = '000' ).
-    cl_abap_unit_assert=>assert_equals( act = lt_steps[ 1 ]-action exp = 'COPY_ROLE' ).
-  ENDMETHOD.
-
-  METHOD all_scopes_blocked.
-    DATA(lt_steps) = lcl_batch_migration=>preview(
-      it_roles = mt_roles it_links = mt_links it_assignments = mt_assign
-      it_scopes = VALUE #( ( 'DEV/100' ) ( 'QAS/100' ) )
-      iv_old = 'DEMO_READER' iv_new = 'DEMO_NEW' iv_date = '20260230' ).
-    cl_abap_unit_assert=>assert_equals( act = lines( lt_steps ) exp = 2 ).
-    LOOP AT lt_steps INTO DATA(ls_step).
-      cl_abap_unit_assert=>assert_equals( act = ls_step-status exp = 'BLOCKED' ).
-      cl_abap_unit_assert=>assert_equals( act = ls_step-action exp = 'CHECK_INPUT' ).
-    ENDLOOP.
-  ENDMETHOD.
-
-  METHOD invalid_dependency_holds.
-    INSERT VALUE #( system_id = 'DEV' client_id = '100'
-      composite_name = 'DEMO_MISSING' member_name = 'DEMO_READER' ) INTO TABLE mt_links.
-    DATA(lt_steps) = lcl_batch_migration=>preview(
-      it_roles = mt_roles it_links = mt_links it_assignments = mt_assign
-      it_scopes = VALUE #( ( 'DEV/100' ) ( 'DEV/200' ) ( 'QAS/100' ) )
-      iv_old = 'DEMO_READER' iv_new = 'DEMO_NEW' iv_date = '20260101' ).
-    cl_abap_unit_assert=>assert_equals( act = lines( lt_steps ) exp = 3 ).
-    READ TABLE lt_steps TRANSPORTING NO FIELDS WITH KEY system_id = 'DEV'
-      client_id = '100' action = 'CHECK_MEMBERSHIP' status = 'BLOCKED'.
-    cl_abap_unit_assert=>assert_subrc( exp = 0 ).
-    LOOP AT lt_steps INTO DATA(ls_step) WHERE status = 'HELD'.
-      cl_abap_unit_assert=>assert_equals( act = ls_step-action exp = 'CHECK_SCOPE' ).
-    ENDLOOP.
-    READ TABLE lt_steps TRANSPORTING NO FIELDS WITH KEY system_id = 'DEV'
-      client_id = '200' status = 'HELD'.
-    cl_abap_unit_assert=>assert_subrc( exp = 0 ).
-    READ TABLE lt_steps TRANSPORTING NO FIELDS WITH KEY system_id = 'QAS'
-      client_id = '100' status = 'HELD'.
-    cl_abap_unit_assert=>assert_subrc( exp = 0 ).
-  ENDMETHOD.
-
-  METHOD malformed_core_scope.
-    DATA(lt_steps) = lcl_batch_migration=>preview(
-      it_roles = mt_roles it_links = mt_links it_assignments = mt_assign
-      it_scopes = VALUE #( ( 'DEV/ABC' ) ( 'QAS/100' ) )
-      iv_old = 'DEMO_READER' iv_new = 'DEMO_NEW' iv_date = '20260101' ).
-    READ TABLE lt_steps TRANSPORTING NO FIELDS WITH KEY object_name = 'DEV/ABC' status = 'BLOCKED'.
-    cl_abap_unit_assert=>assert_subrc( exp = 0 ).
-    READ TABLE lt_steps TRANSPORTING NO FIELDS WITH KEY system_id = 'QAS' status = 'HELD'.
-    cl_abap_unit_assert=>assert_subrc( exp = 0 ).
   ENDMETHOD.
 ENDCLASS.
 
@@ -1922,6 +1017,912 @@ CLASS lcl_transport IMPLEMENTATION.
         lv_prior_ok = abap_false.
       ENDIF.
     ENDLOOP.
+  ENDMETHOD.
+ENDCLASS.
+
+CLASS ltc_integration DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
+  PRIVATE SECTION.
+    METHODS shared_inventory FOR TESTING.
+    METHODS composite_assignment_path FOR TESTING.
+ENDCLASS.
+
+CLASS ltc_integration IMPLEMENTATION.
+  METHOD shared_inventory.
+    DATA(lo_demo) = NEW lcl_demo( ).
+    DATA(lo_search) = NEW lcl_search( lo_demo ).
+    DATA(lt_roles) = lo_demo->lif_inventory~list_roles( ).
+    DATA(lt_links) = lo_demo->lif_inventory~list_memberships( ).
+    DATA(lt_assignments) = lo_demo->lif_inventory~list_assignments( ).
+    DATA(lt_dev) = lo_search->find( iv_system = 'DEV' iv_client = '100' ).
+    DATA(lt_qas) = lo_search->find( iv_system = 'QAS' iv_client = '100' ).
+    DATA(lt_diff) = lcl_compare=>compare( it_left = lt_dev it_right = lt_qas ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_diff ) exp = 3 ).
+    DATA(lt_usage) = lcl_memberships=>find(
+      it_roles = lt_roles it_links = lt_links iv_role = 'DEMO_READER'
+      iv_reverse = abap_true iv_system = 'QAS' iv_client = '100' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_usage[ 1 ]-composite_name exp = 'DEMO_REVIEW' ).
+    cl_abap_unit_assert=>assert_equals(
+      act = lt_diff[ role_name = lt_usage[ 1 ]-composite_name ]-status exp = 'RIGHT ONLY' ).
+    DATA(lt_users) = lcl_assignments=>find(
+      it_roles = lt_roles it_assignments = lt_assignments
+      iv_role = 'DEMO_READER' iv_system = 'QAS' iv_client = '100' iv_as_of = '20260101' ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_users ) exp = 1 ).
+    cl_abap_unit_assert=>assert_equals( act = lt_users[ 1 ]-role_status exp = 'OK' ).
+  ENDMETHOD.
+
+  METHOD composite_assignment_path.
+    DATA(lo_demo) = NEW lcl_demo( ).
+    DATA(lt_roles) = lo_demo->lif_inventory~list_roles( ).
+    DATA(lt_links) = lo_demo->lif_inventory~list_memberships( ).
+    DATA(lt_users) = lcl_assignments=>find(
+      it_roles = lt_roles it_assignments = lo_demo->lif_inventory~list_assignments( )
+      iv_user = 'DEMO_USER02' iv_as_of = '20260101'
+      iv_system = 'DEV' iv_client = '100' ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_users ) exp = 2 ).
+    READ TABLE lt_users INTO DATA(ls_direct) WITH KEY origin = 'DIRECT'.
+    cl_abap_unit_assert=>assert_subrc( exp = 0 ).
+    READ TABLE lt_users INTO DATA(ls_indirect) WITH KEY origin = 'COMPOSITE'.
+    cl_abap_unit_assert=>assert_subrc( exp = 0 ).
+    DATA(lt_members) = lcl_memberships=>find(
+      it_roles = lt_roles it_links = lt_links iv_role = ls_direct-role_name
+      iv_reverse = abap_false iv_system = ls_direct-system_id iv_client = ls_direct-client_id ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_members ) exp = 1 ).
+    cl_abap_unit_assert=>assert_equals( act = lt_members[ 1 ]-member_name exp = ls_indirect-role_name ).
+  ENDMETHOD.
+ENDCLASS.
+
+CLASS ltc_search DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
+  PRIVATE SECTION.
+    METHODS exact_role FOR TESTING.
+    METHODS client_isolation FOR TESTING.
+    METHODS missing_role FOR TESTING.
+    METHODS all_roles FOR TESTING.
+ENDCLASS.
+
+CLASS ltc_search IMPLEMENTATION.
+  METHOD exact_role.
+    DATA(lo_search) = NEW lcl_search( NEW lcl_demo( ) ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lo_search->find( iv_role = 'DEMO_READER' ) ) exp = 3 ).
+  ENDMETHOD.
+  METHOD client_isolation.
+    DATA(lo_search) = NEW lcl_search( NEW lcl_demo( ) ).
+    DATA(lt_roles) = lo_search->find( iv_system = 'DEV' iv_client = '200' ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_roles ) exp = 1 ).
+    READ TABLE lt_roles INDEX 1 INTO DATA(ls_role).
+    cl_abap_unit_assert=>assert_equals( act = ls_role-client_id exp = '200' ).
+    cl_abap_unit_assert=>assert_equals( act = ls_role-system_id exp = 'DEV' ).
+  ENDMETHOD.
+  METHOD missing_role.
+    DATA(lo_search) = NEW lcl_search( NEW lcl_demo( ) ).
+    cl_abap_unit_assert=>assert_initial( lo_search->find( iv_role = 'DEMO' ) ).
+  ENDMETHOD.
+  METHOD all_roles.
+    DATA(lo_search) = NEW lcl_search( NEW lcl_demo( ) ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lo_search->find( ) ) exp = 5 ).
+  ENDMETHOD.
+ENDCLASS.
+
+CLASS ltc_memberships DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
+  PRIVATE SECTION.
+    METHODS reverse_global FOR TESTING.
+    METHODS scope_isolation FOR TESTING.
+    METHODS forward_members FOR TESTING.
+    METHODS exact_no_match FOR TESTING.
+    METHODS dangling_references FOR TESTING.
+    METHODS incorrect_kinds FOR TESTING.
+    METHODS explicit_client_zero FOR TESTING.
+ENDCLASS.
+
+CLASS ltc_memberships IMPLEMENTATION.
+  METHOD reverse_global.
+    DATA(lo_demo) = NEW lcl_demo( ).
+    DATA(lt_rows) = lcl_memberships=>find(
+      it_roles = lo_demo->lif_inventory~list_roles( )
+      it_links = lo_demo->lif_inventory~list_memberships( )
+      iv_role = 'DEMO_READER' iv_reverse = abap_true ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_rows ) exp = 2 ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-system_id exp = 'DEV' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 2 ]-system_id exp = 'QAS' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-parent_status exp = 'OK' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-member_status exp = 'OK' ).
+  ENDMETHOD.
+  METHOD scope_isolation.
+    DATA(lo_demo) = NEW lcl_demo( ).
+    DATA(lt_rows) = lcl_memberships=>find(
+      it_roles = lo_demo->lif_inventory~list_roles( )
+      it_links = lo_demo->lif_inventory~list_memberships( )
+      iv_role = 'DEMO_READER' iv_reverse = abap_true
+      iv_system = 'QAS' iv_client = '100' ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_rows ) exp = 1 ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-composite_name exp = 'DEMO_REVIEW' ).
+    cl_abap_unit_assert=>assert_initial( lcl_memberships=>find(
+      it_roles = lo_demo->lif_inventory~list_roles( )
+      it_links = lo_demo->lif_inventory~list_memberships( )
+      iv_role = 'DEMO_READER' iv_reverse = abap_true
+      iv_system = 'DEV' iv_client = '200' ) ).
+  ENDMETHOD.
+  METHOD forward_members.
+    DATA(lo_demo) = NEW lcl_demo( ).
+    DATA(lt_rows) = lcl_memberships=>find(
+      it_roles = lo_demo->lif_inventory~list_roles( )
+      it_links = lo_demo->lif_inventory~list_memberships( )
+      iv_role = 'DEMO_TEAM' iv_reverse = abap_false ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_rows ) exp = 1 ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-member_name exp = 'DEMO_READER' ).
+  ENDMETHOD.
+  METHOD exact_no_match.
+    DATA(lo_demo) = NEW lcl_demo( ).
+    cl_abap_unit_assert=>assert_initial( lcl_memberships=>find(
+      it_roles = lo_demo->lif_inventory~list_roles( )
+      it_links = lo_demo->lif_inventory~list_memberships( )
+      iv_role = 'DEMO_READ' iv_reverse = abap_true ) ).
+    cl_abap_unit_assert=>assert_initial( lcl_memberships=>find(
+      it_roles = lo_demo->lif_inventory~list_roles( )
+      it_links = VALUE #( ) iv_role = 'DEMO_READER' iv_reverse = abap_true ) ).
+  ENDMETHOD.
+  METHOD dangling_references.
+    DATA(lt_rows) = lcl_memberships=>find(
+      it_roles = VALUE #( ( system_id = 'QAS' client_id = '100'
+                            role_name = 'DEMO_TEAM' role_kind = 'COMPOSITE' )
+                          ( system_id = 'DEV' client_id = '200'
+                            role_name = 'DEMO_READER' role_kind = 'SINGLE' ) )
+      it_links = VALUE #( ( system_id = 'DEV' client_id = '100'
+                            composite_name = 'DEMO_TEAM' member_name = 'DEMO_READER' ) )
+      iv_role = 'DEMO_READER' iv_reverse = abap_true ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_rows ) exp = 1 ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-parent_status exp = 'MISSING' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-member_status exp = 'MISSING' ).
+  ENDMETHOD.
+  METHOD incorrect_kinds.
+    DATA(lt_rows) = lcl_memberships=>find(
+      it_roles = VALUE #( ( system_id = 'DEV' client_id = '100'
+                            role_name = 'DEMO_TEAM' role_kind = 'SINGLE' )
+                          ( system_id = 'DEV' client_id = '100'
+                            role_name = 'DEMO_READER' role_kind = 'COMPOSITE' ) )
+      it_links = VALUE #( ( system_id = 'DEV' client_id = '100'
+                            composite_name = 'DEMO_TEAM' member_name = 'DEMO_READER' ) )
+      iv_role = 'DEMO_TEAM' iv_reverse = abap_false ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-parent_status exp = 'WRONG_KIND' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-member_status exp = 'WRONG_KIND' ).
+  ENDMETHOD.
+  METHOD explicit_client_zero.
+    DATA(lt_rows) = lcl_memberships=>find(
+      it_roles = VALUE #( )
+      it_links = VALUE #( ( system_id = 'DEV' client_id = '000'
+                            composite_name = 'DEMO_TEAM' member_name = 'DEMO_READER' )
+                          ( system_id = 'DEV' client_id = '100'
+                            composite_name = 'DEMO_TEAM' member_name = 'DEMO_READER' ) )
+      iv_role = 'DEMO_READER' iv_reverse = abap_true iv_system = 'DEV' iv_client = '000' ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_rows ) exp = 1 ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-client_id exp = '000' ).
+  ENDMETHOD.
+ENDCLASS.
+
+CLASS ltc_assignments DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
+  PRIVATE SECTION.
+    METHODS role_global FOR TESTING.
+    METHODS scope_isolation FOR TESTING.
+    METHODS user_and_role FOR TESTING.
+    METHODS origins_preserved FOR TESTING.
+    METHODS inclusive_dates FOR TESTING.
+    METHODS invalid_dates FOR TESTING.
+    METHODS invalid_endpoints FOR TESTING.
+    METHODS empty_assignments FOR TESTING.
+    METHODS missing_role FOR TESTING.
+    METHODS client_zero FOR TESTING.
+ENDCLASS.
+
+CLASS ltc_assignments IMPLEMENTATION.
+  METHOD role_global.
+    DATA(lo_demo) = NEW lcl_demo( ).
+    DATA(lt_rows) = lcl_assignments=>find(
+      it_roles = lo_demo->lif_inventory~list_roles( )
+      it_assignments = lo_demo->lif_inventory~list_assignments( )
+      iv_as_of = '20260101' iv_role = 'DEMO_READER' ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_rows ) exp = 4 ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 3 ]-validity exp = 'EXPIRED' ).
+    LOOP AT lt_rows INTO DATA(ls_row).
+      cl_abap_unit_assert=>assert_equals( act = ls_row-role_status exp = 'OK' ).
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD scope_isolation.
+    DATA(lo_demo) = NEW lcl_demo( ).
+    DATA(lt_rows) = lcl_assignments=>find(
+      it_roles = lo_demo->lif_inventory~list_roles( )
+      it_assignments = lo_demo->lif_inventory~list_assignments( )
+      iv_as_of = '20260101' iv_role = 'DEMO_READER'
+      iv_system = 'QAS' iv_client = '100' ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_rows ) exp = 1 ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-system_id exp = 'QAS' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-client_id exp = '100' ).
+  ENDMETHOD.
+
+  METHOD user_and_role.
+    DATA(lo_demo) = NEW lcl_demo( ).
+    DATA(lt_rows) = lcl_assignments=>find(
+      it_roles = lo_demo->lif_inventory~list_roles( )
+      it_assignments = lo_demo->lif_inventory~list_assignments( )
+      iv_as_of = '20260101' iv_user = 'DEMO_USER02' iv_role = 'DEMO_READER' ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_rows ) exp = 1 ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-origin exp = 'COMPOSITE' ).
+    cl_abap_unit_assert=>assert_initial( lcl_assignments=>find(
+      it_roles = lo_demo->lif_inventory~list_roles( )
+      it_assignments = lo_demo->lif_inventory~list_assignments( )
+      iv_as_of = '20260101' iv_user = 'DEMO_USER' ) ).
+  ENDMETHOD.
+
+  METHOD origins_preserved.
+    DATA(lt_rows) = lcl_assignments=>find(
+      it_roles = VALUE #( )
+      it_assignments = VALUE #(
+        ( system_id = 'DEV' client_id = '100' user_name = 'DEMO_USER01'
+          role_name = 'DEMO_READER' valid_from = '20250101' valid_to = '99991231' origin = 'DIRECT' )
+        ( system_id = 'DEV' client_id = '100' user_name = 'DEMO_USER01'
+          role_name = 'DEMO_READER' valid_from = '20250101' valid_to = '99991231' origin = 'COMPOSITE' ) )
+      iv_as_of = '20260101' ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_rows ) exp = 2 ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-origin exp = 'COMPOSITE' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 2 ]-origin exp = 'DIRECT' ).
+  ENDMETHOD.
+
+  METHOD inclusive_dates.
+    DATA(lt_assignments) = VALUE ty_assignments(
+      ( valid_from = '20260101' valid_to = '20260131' ) ).
+    DATA(lt_rows) = lcl_assignments=>find(
+      it_roles = VALUE #( ) it_assignments = lt_assignments iv_as_of = '20260101' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-validity exp = 'ACTIVE' ).
+    lt_rows = lcl_assignments=>find(
+      it_roles = VALUE #( ) it_assignments = lt_assignments iv_as_of = '20260131' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-validity exp = 'ACTIVE' ).
+    lt_rows = lcl_assignments=>find(
+      it_roles = VALUE #( ) it_assignments = lt_assignments iv_as_of = '20251231' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-validity exp = 'FUTURE' ).
+    lt_rows = lcl_assignments=>find(
+      it_roles = VALUE #( ) it_assignments = lt_assignments iv_as_of = '20260201' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-validity exp = 'EXPIRED' ).
+  ENDMETHOD.
+
+  METHOD invalid_dates.
+    cl_abap_unit_assert=>assert_equals( act = lcl_assignments=>valid_date( '20240229' ) exp = abap_true ).
+    cl_abap_unit_assert=>assert_equals( act = lcl_assignments=>valid_date( '19000229' ) exp = abap_false ).
+    cl_abap_unit_assert=>assert_equals( act = lcl_assignments=>valid_date( '20260431' ) exp = abap_false ).
+    cl_abap_unit_assert=>assert_equals( act = lcl_assignments=>valid_date( '00000000' ) exp = abap_false ).
+    DATA(lt_assignments) = VALUE ty_assignments(
+      ( valid_from = '20260201' valid_to = '20260101' ) ).
+    DATA(lt_rows) = lcl_assignments=>find(
+      it_roles = VALUE #( ) it_assignments = lt_assignments iv_as_of = '20260101' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-validity exp = 'INVALID' ).
+    lt_rows = lcl_assignments=>find(
+      it_roles = VALUE #( ) it_assignments = lt_assignments iv_as_of = '00000000' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-validity exp = 'BAD_KEY_DATE' ).
+  ENDMETHOD.
+
+  METHOD invalid_endpoints.
+    DATA(lt_rows) = lcl_assignments=>find(
+      it_roles = VALUE #( )
+      it_assignments = VALUE #(
+        ( user_name = 'DEMO_USER01' valid_from = '00000000' valid_to = '99991231' )
+        ( user_name = 'DEMO_USER02' valid_from = '20260101' valid_to = '20260230' )
+        ( user_name = 'DEMO_USER03' valid_from = '20260101' valid_to = '20260101' ) )
+      iv_as_of = '20260101' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-validity exp = 'INVALID' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 2 ]-validity exp = 'INVALID' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 3 ]-validity exp = 'ACTIVE' ).
+  ENDMETHOD.
+
+  METHOD empty_assignments.
+    cl_abap_unit_assert=>assert_initial( lcl_assignments=>find(
+      it_roles = VALUE #( ) it_assignments = VALUE #( )
+      iv_as_of = '20260101' iv_role = 'DEMO_READER' ) ).
+  ENDMETHOD.
+
+  METHOD missing_role.
+    DATA(lt_rows) = lcl_assignments=>find(
+      it_roles = VALUE #( ( system_id = 'QAS' client_id = '100' role_name = 'DEMO_READER' )
+                          ( system_id = 'DEV' client_id = '200' role_name = 'DEMO_READER' ) )
+      it_assignments = VALUE #( ( system_id = 'DEV' client_id = '100' role_name = 'DEMO_READER'
+                                  valid_from = '20250101' valid_to = '99991231' ) )
+      iv_as_of = '20260101' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-role_status exp = 'MISSING' ).
+  ENDMETHOD.
+
+  METHOD client_zero.
+    DATA(lt_rows) = lcl_assignments=>find(
+      it_roles = VALUE #( )
+      it_assignments = VALUE #( ( system_id = 'DEV' client_id = '000' role_name = 'DEMO_READER' )
+                                ( system_id = 'DEV' client_id = '100' role_name = 'DEMO_READER' ) )
+      iv_as_of = '20260101' iv_system = 'DEV' iv_client = '000' ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_rows ) exp = 1 ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-client_id exp = '000' ).
+  ENDMETHOD.
+ENDCLASS.
+
+CLASS ltc_compare DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
+  PRIVATE SECTION.
+    METHODS compares_clients FOR TESTING.
+    METHODS changed_role_kind FOR TESTING.
+    METHODS empty_input FOR TESTING.
+ENDCLASS.
+
+CLASS ltc_compare IMPLEMENTATION.
+  METHOD compares_clients.
+    DATA(lo_search) = NEW lcl_search( NEW lcl_demo( ) ).
+    DATA(lt_dev) = lo_search->find( iv_system = 'DEV' iv_client = '100' ).
+    DATA(lt_qas) = lo_search->find( iv_system = 'QAS' iv_client = '100' ).
+    DATA(lt_result) = lcl_compare=>compare( it_left = lt_dev it_right = lt_qas ).
+    cl_abap_unit_assert=>assert_equals(
+      act = lt_result[ role_name = 'DEMO_READER' ]-status exp = 'MATCH' ).
+    cl_abap_unit_assert=>assert_equals(
+      act = lt_result[ role_name = 'DEMO_TEAM' ]-status exp = 'LEFT ONLY' ).
+    cl_abap_unit_assert=>assert_equals(
+      act = lt_result[ role_name = 'DEMO_REVIEW' ]-status exp = 'RIGHT ONLY' ).
+    lt_result = lcl_compare=>compare( it_left = lt_qas it_right = lt_dev ).
+    cl_abap_unit_assert=>assert_equals(
+      act = lt_result[ role_name = 'DEMO_TEAM' ]-status exp = 'RIGHT ONLY' ).
+  ENDMETHOD.
+
+  METHOD changed_role_kind.
+    DATA(lt_result) = lcl_compare=>compare(
+      it_left = VALUE #( ( role_name = 'DEMO_ROLE' role_kind = 'SINGLE' ) )
+      it_right = VALUE #( ( role_name = 'DEMO_ROLE' role_kind = 'COMPOSITE' ) ) ).
+    cl_abap_unit_assert=>assert_equals( act = lt_result[ 1 ]-status exp = 'DIFFERENT' ).
+  ENDMETHOD.
+
+  METHOD empty_input.
+    cl_abap_unit_assert=>assert_initial(
+      lcl_compare=>compare( it_left = VALUE #( ) it_right = VALUE #( ) ) ).
+  ENDMETHOD.
+ENDCLASS.
+
+CLASS ltc_migration DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
+  PRIVATE SECTION.
+    METHODS scoped_plan FOR TESTING.
+    METHODS deterministic FOR TESTING.
+    METHODS target_collision FOR TESTING.
+    METHODS source_missing FOR TESTING.
+    METHODS same_role FOR TESTING.
+    METHODS expired_history FOR TESTING.
+    METHODS invalid_reference FOR TESTING.
+    METHODS dangling_target FOR TESTING.
+    METHODS delete_gate_order FOR TESTING.
+    METHODS future_assignment FOR TESTING.
+    METHODS other_scope_target FOR TESTING.
+    METHODS ambiguous_parent FOR TESTING.
+ENDCLASS.
+
+CLASS ltc_migration IMPLEMENTATION.
+  METHOD scoped_plan.
+    DATA(lo_demo) = NEW lcl_demo( ).
+    DATA(lt_steps) = lcl_migration=>preview(
+      it_roles = lo_demo->lif_inventory~list_roles( )
+      it_links = lo_demo->lif_inventory~list_memberships( )
+      it_assignments = lo_demo->lif_inventory~list_assignments( )
+      iv_system = 'DEV' iv_client = '100' iv_old = 'DEMO_READER'
+      iv_new = 'DEMO_NEW' iv_date = '20260101' ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_steps ) exp = 11 ).
+    cl_abap_unit_assert=>assert_equals( act = lt_steps[ action = 'ADD_MEMBERSHIP' ]-object_name exp = 'DEMO_TEAM' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_steps[ action = 'ADD_DIRECT' ]-object_name exp = 'DEMO_USER01' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_steps[ action = 'ADD_DIRECT' ]-valid_from exp = '20250101' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_steps[ action = 'REVIEW_INHERITED' ]-object_name exp = 'DEMO_USER02' ).
+    LOOP AT lt_steps INTO DATA(ls_step).
+      cl_abap_unit_assert=>assert_equals( act = ls_step-system_id exp = 'DEV' ).
+      cl_abap_unit_assert=>assert_equals( act = ls_step-client_id exp = '100' ).
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD deterministic.
+    DATA(lo_demo) = NEW lcl_demo( ).
+    DATA(lt_roles) = lo_demo->lif_inventory~list_roles( ).
+    DATA(lt_links) = lo_demo->lif_inventory~list_memberships( ).
+    DATA(lt_assign) = lo_demo->lif_inventory~list_assignments( ).
+    DATA(lt_first) = lcl_migration=>preview(
+      it_roles = lt_roles it_links = lt_links it_assignments = lt_assign
+      iv_system = 'DEV' iv_client = '100' iv_old = 'DEMO_READER'
+      iv_new = 'DEMO_NEW' iv_date = '20260101' ).
+    DATA(lt_second) = lcl_migration=>preview(
+      it_roles = lt_roles it_links = lt_links it_assignments = lt_assign
+      iv_system = 'DEV' iv_client = '100' iv_old = 'DEMO_READER'
+      iv_new = 'DEMO_NEW' iv_date = '20260101' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_first exp = lt_second ).
+    cl_abap_unit_assert=>assert_equals( act = lt_roles exp = lo_demo->lif_inventory~list_roles( ) ).
+    cl_abap_unit_assert=>assert_equals( act = lt_links exp = lo_demo->lif_inventory~list_memberships( ) ).
+    cl_abap_unit_assert=>assert_equals( act = lt_assign exp = lo_demo->lif_inventory~list_assignments( ) ).
+  ENDMETHOD.
+
+  METHOD target_collision.
+    DATA(lo_demo) = NEW lcl_demo( ).
+    DATA(lt_steps) = lcl_migration=>preview(
+      it_roles = lo_demo->lif_inventory~list_roles( )
+      it_links = lo_demo->lif_inventory~list_memberships( )
+      it_assignments = lo_demo->lif_inventory~list_assignments( )
+      iv_system = 'DEV' iv_client = '100' iv_old = 'DEMO_READER'
+      iv_new = 'DEMO_TEAM' iv_date = '20260101' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_steps[ action = 'CHECK_TARGET' ]-status exp = 'BLOCKED' ).
+    LOOP AT lt_steps INTO DATA(ls_step).
+      cl_abap_unit_assert=>assert_equals( act = ls_step-status exp = 'BLOCKED' ).
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD source_missing.
+    DATA(lo_demo) = NEW lcl_demo( ).
+    DATA(lt_steps) = lcl_migration=>preview(
+      it_roles = lo_demo->lif_inventory~list_roles( )
+      it_links = VALUE #( ) it_assignments = VALUE #( )
+      iv_system = 'QAS' iv_client = '100' iv_old = 'DEMO_TEAM'
+      iv_new = 'DEMO_NEW' iv_date = '20260101' ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_steps ) exp = 1 ).
+    cl_abap_unit_assert=>assert_equals( act = lt_steps[ 1 ]-action exp = 'CHECK_SOURCE' ).
+  ENDMETHOD.
+
+  METHOD same_role.
+    DATA(lo_demo) = NEW lcl_demo( ).
+    DATA(lt_steps) = lcl_migration=>preview(
+      it_roles = lo_demo->lif_inventory~list_roles( )
+      it_links = VALUE #( ) it_assignments = VALUE #( )
+      iv_system = 'DEV' iv_client = '100' iv_old = 'DEMO_READER'
+      iv_new = 'DEMO_READER' iv_date = '20260101' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_steps[ action = 'CHECK_INPUT' ]-status exp = 'BLOCKED' ).
+  ENDMETHOD.
+
+  METHOD expired_history.
+    DATA(lo_demo) = NEW lcl_demo( ).
+    DATA(lt_steps) = lcl_migration=>preview(
+      it_roles = lo_demo->lif_inventory~list_roles( )
+      it_links = lo_demo->lif_inventory~list_memberships( )
+      it_assignments = lo_demo->lif_inventory~list_assignments( )
+      iv_system = 'DEV' iv_client = '200' iv_old = 'DEMO_READER'
+      iv_new = 'DEMO_NEW' iv_date = '20260101' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_steps[ action = 'REVIEW_HISTORY' ]-valid_to exp = '20241231' ).
+    READ TABLE lt_steps TRANSPORTING NO FIELDS WITH KEY action = 'ADD_DIRECT'.
+    cl_abap_unit_assert=>assert_equals( act = sy-subrc exp = 4 ).
+  ENDMETHOD.
+
+  METHOD invalid_reference.
+    DATA(lo_demo) = NEW lcl_demo( ).
+    DATA(lt_steps) = lcl_migration=>preview(
+      it_roles = lo_demo->lif_inventory~list_roles( )
+      it_links = VALUE #( ( system_id = 'DEV' client_id = '100'
+                            composite_name = 'DEMO_REVIEW' member_name = 'DEMO_READER' ) )
+      it_assignments = VALUE #( ( system_id = 'DEV' client_id = '100' user_name = 'DEMO_USER01'
+        role_name = 'DEMO_READER' valid_from = '20260201' valid_to = '20260101' origin = 'DIRECT' ) )
+      iv_system = 'DEV' iv_client = '100' iv_old = 'DEMO_READER'
+      iv_new = 'DEMO_NEW' iv_date = '20260101' ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_steps ) exp = 2 ).
+    cl_abap_unit_assert=>assert_equals( act = lt_steps[ action = 'CHECK_MEMBERSHIP' ]-status exp = 'BLOCKED' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_steps[ action = 'CHECK_ASSIGNMENT' ]-status exp = 'BLOCKED' ).
+  ENDMETHOD.
+
+  METHOD dangling_target.
+    DATA(lo_demo) = NEW lcl_demo( ).
+    DATA(lt_steps) = lcl_migration=>preview(
+      it_roles = lo_demo->lif_inventory~list_roles( )
+      it_links = VALUE #( ( system_id = 'DEV' client_id = '100'
+                            composite_name = 'DEMO_TEAM' member_name = 'DEMO_NEW' ) )
+      it_assignments = VALUE #( )
+      iv_system = 'DEV' iv_client = '100' iv_old = 'DEMO_READER'
+      iv_new = 'DEMO_NEW' iv_date = '20260101' ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_steps ) exp = 1 ).
+    cl_abap_unit_assert=>assert_equals( act = lt_steps[ 1 ]-status exp = 'BLOCKED' ).
+  ENDMETHOD.
+
+  METHOD future_assignment.
+    DATA(lo_demo) = NEW lcl_demo( ).
+    DATA(lt_steps) = lcl_migration=>preview(
+      it_roles = lo_demo->lif_inventory~list_roles( )
+      it_links = VALUE #( )
+      it_assignments = VALUE #( ( system_id = 'DEV' client_id = '100' user_name = 'DEMO_USER01'
+        role_name = 'DEMO_READER' valid_from = '20270101' valid_to = '20271231' origin = 'DIRECT' ) )
+      iv_system = 'DEV' iv_client = '100' iv_old = 'DEMO_READER'
+      iv_new = 'DEMO_NEW' iv_date = '20260101' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_steps[ action = 'ADD_DIRECT' ]-valid_from exp = '20270101' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_steps[ action = 'ADD_DIRECT' ]-valid_to exp = '20271231' ).
+  ENDMETHOD.
+
+  METHOD other_scope_target.
+    DATA(lo_demo) = NEW lcl_demo( ).
+    DATA(lt_steps) = lcl_migration=>preview(
+      it_roles = lo_demo->lif_inventory~list_roles( )
+      it_links = lo_demo->lif_inventory~list_memberships( )
+      it_assignments = lo_demo->lif_inventory~list_assignments( )
+      iv_system = 'DEV' iv_client = '100' iv_old = 'DEMO_READER'
+      iv_new = 'DEMO_REVIEW' iv_date = '20260101' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_steps[ 1 ]-action exp = 'COPY_ROLE' ).
+  ENDMETHOD.
+
+  METHOD ambiguous_parent.
+    DATA(lo_demo) = NEW lcl_demo( ).
+    DATA(lt_roles) = lo_demo->lif_inventory~list_roles( ).
+    APPEND VALUE #( system_id = 'DEV' client_id = '100'
+      role_name = 'DEMO_TEAM' role_kind = 'SINGLE' ) TO lt_roles.
+    DATA(lt_steps) = lcl_migration=>preview(
+      it_roles = lt_roles it_links = lo_demo->lif_inventory~list_memberships( )
+      it_assignments = lo_demo->lif_inventory~list_assignments( )
+      iv_system = 'DEV' iv_client = '100' iv_old = 'DEMO_READER'
+      iv_new = 'DEMO_NEW' iv_date = '20260101' ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_steps ) exp = 1 ).
+    cl_abap_unit_assert=>assert_equals( act = lt_steps[ 1 ]-action exp = 'CHECK_MEMBERSHIP' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_steps[ 1 ]-status exp = 'BLOCKED' ).
+  ENDMETHOD.
+
+  METHOD delete_gate_order.
+    DATA(lo_demo) = NEW lcl_demo( ).
+    DATA(lt_steps) = lcl_migration=>preview(
+      it_roles = lo_demo->lif_inventory~list_roles( )
+      it_links = lo_demo->lif_inventory~list_memberships( )
+      it_assignments = lo_demo->lif_inventory~list_assignments( )
+      iv_system = 'DEV' iv_client = '100' iv_old = 'DEMO_READER'
+      iv_new = 'DEMO_NEW' iv_date = '20260101' ).
+    DATA(ls_prepare) = lt_steps[ action = 'CTS_DELETE_PREPARE' ].
+    DATA(ls_delete) = lt_steps[ action = 'DELETE_OLD_ROLE' ].
+    DATA(ls_verify) = lt_steps[ action = 'VERIFY_NEW' ].
+    cl_abap_unit_assert=>assert_equals( act = xsdbool( ls_verify-step_no < ls_prepare-step_no ) exp = abap_true ).
+    cl_abap_unit_assert=>assert_equals( act = xsdbool( ls_prepare-step_no < ls_delete-step_no ) exp = abap_true ).
+    cl_abap_unit_assert=>assert_equals( act = ls_delete-status exp = 'MANUAL_GATE' ).
+  ENDMETHOD.
+ENDCLASS.
+
+CLASS ltc_demo_audit DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
+  PRIVATE SECTION.
+    DATA mt_plan TYPE lcl_migration=>ty_steps.
+    METHODS setup.
+    METHODS approval FOR TESTING.
+    METHODS rejection FOR TESTING.
+    METHODS self_approval FOR TESTING.
+    METHODS blocked_plan FOR TESTING.
+    METHODS stale_plan FOR TESTING.
+    METHODS repeat_decision FOR TESTING.
+    METHODS missing_reason FOR TESTING.
+    METHODS scope_mismatch FOR TESTING.
+    METHODS immutable_snapshot FOR TESTING.
+    METHODS unknown_actor FOR TESTING.
+    METHODS unknown_status FOR TESTING.
+    METHODS empty_preview FOR TESTING.
+    METHODS invalid_decision FOR TESTING.
+ENDCLASS.
+
+CLASS ltc_demo_audit IMPLEMENTATION.
+  METHOD setup.
+    DATA(lo_demo) = NEW lcl_demo( ).
+    mt_plan = lcl_migration=>preview(
+      it_roles = lo_demo->lif_inventory~list_roles( )
+      it_links = lo_demo->lif_inventory~list_memberships( )
+      it_assignments = lo_demo->lif_inventory~list_assignments( )
+      iv_system = 'DEV' iv_client = '100' iv_old = 'DEMO_READER'
+      iv_new = 'DEMO_NEW' iv_date = '20260101' ).
+  ENDMETHOD.
+
+  METHOD approval.
+    DATA(lo_audit) = NEW lcl_demo_audit( mt_plan ).
+    cl_abap_unit_assert=>assert_equals( act = lo_audit->state( ) exp = 'OPEN' ).
+    DATA(lv_ok) = lo_audit->decide( it_current = mt_plan
+      iv_actor = lcl_demo_audit=>c_reviewer iv_decision = 'A' iv_reason = 'Demo review' ).
+    cl_abap_unit_assert=>assert_equals( act = lv_ok exp = abap_true ).
+    cl_abap_unit_assert=>assert_equals( act = lo_audit->state( ) exp = 'DEMO_APPROVED' ).
+    DATA(lt_events) = lo_audit->history( ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_events ) exp = 2 ).
+    cl_abap_unit_assert=>assert_equals( act = lt_events[ 1 ]-actor exp = lcl_demo_audit=>c_author ).
+    cl_abap_unit_assert=>assert_equals( act = lt_events[ 2 ]-seq_no exp = 2 ).
+    cl_abap_unit_assert=>assert_equals( act = lt_events[ 2 ]-reason exp = 'Demo review' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_events[ 2 ]-system_id exp = 'DEV' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_events[ 2 ]-client_id exp = '100' ).
+    cl_abap_unit_assert=>assert_not_initial( lt_events[ 2 ]-event_time ).
+  ENDMETHOD.
+
+  METHOD rejection.
+    DATA(lo_audit) = NEW lcl_demo_audit( mt_plan ).
+    DATA(lv_ok) = lo_audit->decide( it_current = mt_plan
+      iv_actor = lcl_demo_audit=>c_reviewer iv_decision = 'R' iv_reason = 'Demo rejection' ).
+    cl_abap_unit_assert=>assert_equals( act = lv_ok exp = abap_true ).
+    cl_abap_unit_assert=>assert_equals( act = lo_audit->state( ) exp = 'DEMO_REJECTED' ).
+  ENDMETHOD.
+
+  METHOD self_approval.
+    DATA(lo_audit) = NEW lcl_demo_audit( mt_plan ).
+    DATA(lv_ok) = lo_audit->decide( it_current = mt_plan
+      iv_actor = lcl_demo_audit=>c_author iv_decision = 'A' iv_reason = 'Self review' ).
+    cl_abap_unit_assert=>assert_initial( lv_ok ).
+    cl_abap_unit_assert=>assert_equals( act = lo_audit->state( ) exp = 'OPEN' ).
+    DATA(lt_events) = lo_audit->history( ).
+    cl_abap_unit_assert=>assert_equals( act = lt_events[ 2 ]-event_kind exp = 'REFUSED' ).
+  ENDMETHOD.
+
+  METHOD blocked_plan.
+    mt_plan[ 1 ]-status = 'BLOCKED'.
+    DATA(lo_audit) = NEW lcl_demo_audit( mt_plan ).
+    DATA(lv_ok) = lo_audit->decide( it_current = mt_plan
+      iv_actor = lcl_demo_audit=>c_reviewer iv_decision = 'A' iv_reason = 'Blocked demo' ).
+    cl_abap_unit_assert=>assert_initial( lv_ok ).
+    cl_abap_unit_assert=>assert_equals( act = lo_audit->state( ) exp = 'BLOCKED' ).
+  ENDMETHOD.
+
+  METHOD stale_plan.
+    DATA(lo_audit) = NEW lcl_demo_audit( mt_plan ).
+    DATA(lt_changed) = mt_plan.
+    lt_changed[ 1 ]-note = 'Changed preview'.
+    DATA(lv_ok) = lo_audit->decide( it_current = lt_changed
+      iv_actor = lcl_demo_audit=>c_reviewer iv_decision = 'A' iv_reason = 'Changed data' ).
+    cl_abap_unit_assert=>assert_initial( lv_ok ).
+    cl_abap_unit_assert=>assert_equals( act = lo_audit->state( ) exp = 'STALE' ).
+  ENDMETHOD.
+
+  METHOD repeat_decision.
+    DATA(lo_audit) = NEW lcl_demo_audit( mt_plan ).
+    DATA(lv_ok) = lo_audit->decide( it_current = mt_plan
+      iv_actor = lcl_demo_audit=>c_reviewer iv_decision = 'A' iv_reason = 'First decision' ).
+    cl_abap_unit_assert=>assert_equals( act = lv_ok exp = abap_true ).
+    lv_ok = lo_audit->decide( it_current = mt_plan
+      iv_actor = lcl_demo_audit=>c_reviewer iv_decision = 'R' iv_reason = 'Second decision' ).
+    cl_abap_unit_assert=>assert_initial( lv_ok ).
+    cl_abap_unit_assert=>assert_equals( act = lo_audit->state( ) exp = 'DEMO_APPROVED' ).
+    DATA(lt_events) = lo_audit->history( ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_events ) exp = 3 ).
+  ENDMETHOD.
+
+  METHOD missing_reason.
+    DATA(lo_audit) = NEW lcl_demo_audit( mt_plan ).
+    DATA(lv_ok) = lo_audit->decide( it_current = mt_plan
+      iv_actor = lcl_demo_audit=>c_reviewer iv_decision = 'A' iv_reason = space ).
+    cl_abap_unit_assert=>assert_initial( lv_ok ).
+    cl_abap_unit_assert=>assert_equals( act = lo_audit->state( ) exp = 'OPEN' ).
+  ENDMETHOD.
+
+  METHOD scope_mismatch.
+    mt_plan[ 2 ]-client_id = '200'.
+    DATA(lo_audit) = NEW lcl_demo_audit( mt_plan ).
+    cl_abap_unit_assert=>assert_equals( act = lo_audit->state( ) exp = 'BLOCKED' ).
+  ENDMETHOD.
+
+  METHOD unknown_actor.
+    DATA(lo_audit) = NEW lcl_demo_audit( mt_plan ).
+    DATA(lv_ok) = lo_audit->decide( it_current = mt_plan
+      iv_actor = 'OTHER' iv_decision = 'A' iv_reason = 'Unknown actor' ).
+    cl_abap_unit_assert=>assert_initial( lv_ok ).
+    cl_abap_unit_assert=>assert_equals( act = lo_audit->state( ) exp = 'OPEN' ).
+  ENDMETHOD.
+
+  METHOD unknown_status.
+    mt_plan[ 1 ]-status = 'UNEXPECTED'.
+    DATA(lo_audit) = NEW lcl_demo_audit( mt_plan ).
+    cl_abap_unit_assert=>assert_equals( act = lo_audit->state( ) exp = 'BLOCKED' ).
+  ENDMETHOD.
+
+  METHOD empty_preview.
+    DATA(lo_audit) = NEW lcl_demo_audit( VALUE #( ) ).
+    cl_abap_unit_assert=>assert_equals( act = lo_audit->state( ) exp = 'BLOCKED' ).
+    DATA(lt_events) = lo_audit->history( ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_events ) exp = 1 ).
+  ENDMETHOD.
+
+  METHOD invalid_decision.
+    DATA(lo_audit) = NEW lcl_demo_audit( mt_plan ).
+    DATA(lv_ok) = lo_audit->decide( it_current = mt_plan
+      iv_actor = lcl_demo_audit=>c_reviewer iv_decision = 'X' iv_reason = 'Invalid choice' ).
+    cl_abap_unit_assert=>assert_initial( lv_ok ).
+    cl_abap_unit_assert=>assert_equals( act = lo_audit->state( ) exp = 'OPEN' ).
+  ENDMETHOD.
+
+  METHOD immutable_snapshot.
+    DATA(lo_audit) = NEW lcl_demo_audit( mt_plan ).
+    DATA(lt_original) = mt_plan.
+    mt_plan[ 1 ]-note = 'Caller changed data'.
+    DATA(lt_events) = lo_audit->history( ).
+    CLEAR lt_events.
+    DATA(lv_ok) = lo_audit->decide( it_current = lt_original
+      iv_actor = lcl_demo_audit=>c_reviewer iv_decision = 'A' iv_reason = 'Original snapshot' ).
+    cl_abap_unit_assert=>assert_equals( act = lv_ok exp = abap_true ).
+    lt_events = lo_audit->history( ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_events ) exp = 2 ).
+  ENDMETHOD.
+ENDCLASS.
+
+CLASS ltc_batch_migration DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
+  PRIVATE SECTION.
+    DATA mt_roles TYPE ty_roles.
+    DATA mt_links TYPE ty_memberships.
+    DATA mt_assign TYPE ty_assignments.
+    METHODS setup.
+    METHODS exact_selection FOR TESTING.
+    METHODS invalid_selection FOR TESTING.
+    METHODS empty_selection FOR TESTING.
+    METHODS all_scopes FOR TESTING.
+    METHODS collision_holds_all FOR TESTING.
+    METHODS missing_source FOR TESTING.
+    METHODS unknown_scope FOR TESTING.
+    METHODS stable_order FOR TESTING.
+    METHODS explicit_client_zero FOR TESTING.
+    METHODS malformed_core_scope FOR TESTING.
+    METHODS all_scopes_blocked FOR TESTING.
+    METHODS invalid_dependency_holds FOR TESTING.
+ENDCLASS.
+
+CLASS ltc_batch_migration IMPLEMENTATION.
+  METHOD setup.
+    DATA(lo_demo) = NEW lcl_demo( ).
+    mt_roles = lo_demo->lif_inventory~list_roles( ).
+    mt_links = lo_demo->lif_inventory~list_memberships( ).
+    mt_assign = lo_demo->lif_inventory~list_assignments( ).
+  ENDMETHOD.
+
+  METHOD exact_selection.
+    DATA lt_scopes TYPE lcl_batch_migration=>ty_scopes.
+    DATA lv_error TYPE string.
+    lcl_batch_migration=>validate_selection(
+      EXPORTING it_selection = VALUE #( ( sign = 'I' option = 'EQ' low = 'QAS/100' )
+                                        ( sign = 'I' option = 'EQ' low = 'DEV/100' )
+                                        ( sign = 'I' option = 'EQ' low = 'DEV/100' ) )
+      IMPORTING et_scopes = lt_scopes ev_error = lv_error ).
+    cl_abap_unit_assert=>assert_initial( lv_error ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_scopes ) exp = 2 ).
+    cl_abap_unit_assert=>assert_equals( act = lt_scopes[ 1 ] exp = 'DEV/100' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_scopes[ 2 ] exp = 'QAS/100' ).
+  ENDMETHOD.
+
+  METHOD invalid_selection.
+    DATA lt_scopes TYPE lcl_batch_migration=>ty_scopes.
+    DATA lv_error TYPE string.
+    DATA(lt_bad) = VALUE lcl_batch_migration=>ty_selection(
+      ( sign = 'I' option = 'CP' low = 'DEV/*' )
+      ( sign = 'E' option = 'EQ' low = 'DEV/100' )
+      ( sign = 'I' option = 'BT' low = 'DEV/100' high = 'DEV/200' )
+      ( sign = 'I' option = 'EQ' low = 'DEV/10X' )
+      ( sign = 'I' option = 'EQ' low = 'DEV100' )
+      ( sign = 'I' option = 'EQ' low = 'DEV/100' high = 'DEV/200' ) ).
+    LOOP AT lt_bad INTO DATA(ls_bad).
+      lcl_batch_migration=>validate_selection(
+        EXPORTING it_selection = VALUE #( ( sign = 'I' option = 'EQ' low = 'QAS/100' ) ( ls_bad ) )
+        IMPORTING et_scopes = lt_scopes ev_error = lv_error ).
+      cl_abap_unit_assert=>assert_not_initial( lv_error ).
+      cl_abap_unit_assert=>assert_initial( lt_scopes ).
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD empty_selection.
+    DATA lt_scopes TYPE lcl_batch_migration=>ty_scopes.
+    DATA lv_error TYPE string.
+    lcl_batch_migration=>validate_selection(
+      EXPORTING it_selection = VALUE #( )
+      IMPORTING et_scopes = lt_scopes ev_error = lv_error ).
+    cl_abap_unit_assert=>assert_not_initial( lv_error ).
+    cl_abap_unit_assert=>assert_initial( lt_scopes ).
+    DATA(lt_steps) = lcl_batch_migration=>preview(
+      it_roles = mt_roles it_links = mt_links it_assignments = mt_assign
+      it_scopes = lt_scopes iv_old = 'DEMO_READER' iv_new = 'DEMO_NEW' iv_date = '20260101' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_steps[ 1 ]-status exp = 'BLOCKED' ).
+  ENDMETHOD.
+
+  METHOD all_scopes.
+    DATA(lt_steps) = lcl_batch_migration=>preview(
+      it_roles = mt_roles it_links = mt_links it_assignments = mt_assign
+      it_scopes = VALUE #( ( 'DEV/100' ) ( 'DEV/200' ) ( 'QAS/100' ) )
+      iv_old = 'DEMO_READER' iv_new = 'DEMO_NEW' iv_date = '20260101' ).
+    DATA lv_copies TYPE i.
+    DATA lv_index TYPE i.
+    LOOP AT lt_steps INTO DATA(ls_step).
+      lv_index = lv_index + 1.
+      cl_abap_unit_assert=>assert_equals( act = ls_step-step_no exp = lv_index ).
+      IF ls_step-action = 'COPY_ROLE'.
+        lv_copies = lv_copies + 1.
+      ENDIF.
+      IF ls_step-system_id = 'DEV' AND ls_step-client_id = '200'.
+        cl_abap_unit_assert=>assert_equals(
+          act = xsdbool( ls_step-action <> 'ADD_DIRECT' ) exp = abap_true ).
+      ENDIF.
+    ENDLOOP.
+    cl_abap_unit_assert=>assert_equals( act = lv_copies exp = 3 ).
+    READ TABLE lt_steps TRANSPORTING NO FIELDS WITH KEY system_id = 'DEV'
+      client_id = '200' action = 'REVIEW_HISTORY'.
+    cl_abap_unit_assert=>assert_subrc( exp = 0 ).
+    READ TABLE lt_steps TRANSPORTING NO FIELDS WITH KEY system_id = 'QAS'
+      client_id = '100' action = 'ADD_MEMBERSHIP' object_name = 'DEMO_REVIEW'.
+    cl_abap_unit_assert=>assert_subrc( exp = 0 ).
+  ENDMETHOD.
+
+  METHOD collision_holds_all.
+    DATA(lt_steps) = lcl_batch_migration=>preview(
+      it_roles = mt_roles it_links = mt_links it_assignments = mt_assign
+      it_scopes = VALUE #( ( 'DEV/100' ) ( 'QAS/100' ) )
+      iv_old = 'DEMO_READER' iv_new = 'DEMO_REVIEW' iv_date = '20260101' ).
+    READ TABLE lt_steps TRANSPORTING NO FIELDS WITH KEY system_id = 'DEV' status = 'HELD'.
+    cl_abap_unit_assert=>assert_subrc( exp = 0 ).
+    READ TABLE lt_steps TRANSPORTING NO FIELDS WITH KEY system_id = 'QAS'
+      action = 'CHECK_TARGET' status = 'BLOCKED'.
+    cl_abap_unit_assert=>assert_subrc( exp = 0 ).
+    LOOP AT lt_steps INTO DATA(ls_step).
+      cl_abap_unit_assert=>assert_equals(
+        act = xsdbool( ls_step-status = 'BLOCKED' OR ls_step-status = 'HELD' ) exp = abap_true ).
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD missing_source.
+    DELETE mt_roles WHERE system_id = 'QAS' AND role_name = 'DEMO_READER'.
+    DATA(lt_steps) = lcl_batch_migration=>preview(
+      it_roles = mt_roles it_links = mt_links it_assignments = mt_assign
+      it_scopes = VALUE #( ( 'DEV/100' ) ( 'QAS/100' ) )
+      iv_old = 'DEMO_READER' iv_new = 'DEMO_NEW' iv_date = '20260101' ).
+    READ TABLE lt_steps TRANSPORTING NO FIELDS WITH KEY system_id = 'QAS'
+      action = 'CHECK_SOURCE' status = 'BLOCKED'.
+    cl_abap_unit_assert=>assert_subrc( exp = 0 ).
+    READ TABLE lt_steps TRANSPORTING NO FIELDS WITH KEY system_id = 'DEV' status = 'HELD'.
+    cl_abap_unit_assert=>assert_subrc( exp = 0 ).
+  ENDMETHOD.
+
+  METHOD unknown_scope.
+    DATA(lt_steps) = lcl_batch_migration=>preview(
+      it_roles = mt_roles it_links = mt_links it_assignments = mt_assign
+      it_scopes = VALUE #( ( 'DEV/999' ) )
+      iv_old = 'DEMO_READER' iv_new = 'DEMO_NEW' iv_date = '20260101' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_steps[ 1 ]-client_id exp = '999' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_steps[ 1 ]-status exp = 'BLOCKED' ).
+  ENDMETHOD.
+
+  METHOD stable_order.
+    DATA(lt_first) = lcl_batch_migration=>preview(
+      it_roles = mt_roles it_links = mt_links it_assignments = mt_assign
+      it_scopes = VALUE #( ( 'QAS/100' ) ( 'DEV/100' ) )
+      iv_old = 'DEMO_READER' iv_new = 'DEMO_NEW' iv_date = '20260101' ).
+    DATA(lt_second) = lcl_batch_migration=>preview(
+      it_roles = mt_roles it_links = mt_links it_assignments = mt_assign
+      it_scopes = VALUE #( ( 'DEV/100' ) ( 'QAS/100' ) )
+      iv_old = 'DEMO_READER' iv_new = 'DEMO_NEW' iv_date = '20260101' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_first exp = lt_second ).
+    cl_abap_unit_assert=>assert_equals( act = lt_first[ 1 ]-system_id exp = 'DEV' ).
+  ENDMETHOD.
+
+  METHOD explicit_client_zero.
+    APPEND VALUE #( system_id = 'DEV' client_id = '000' role_name = 'DEMO_READER'
+      role_kind = 'SINGLE' ) TO mt_roles.
+    DATA(lt_steps) = lcl_batch_migration=>preview(
+      it_roles = mt_roles it_links = mt_links it_assignments = mt_assign
+      it_scopes = VALUE #( ( 'DEV/000' ) )
+      iv_old = 'DEMO_READER' iv_new = 'DEMO_NEW' iv_date = '20260101' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_steps[ 1 ]-client_id exp = '000' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_steps[ 1 ]-action exp = 'COPY_ROLE' ).
+  ENDMETHOD.
+
+  METHOD all_scopes_blocked.
+    DATA(lt_steps) = lcl_batch_migration=>preview(
+      it_roles = mt_roles it_links = mt_links it_assignments = mt_assign
+      it_scopes = VALUE #( ( 'DEV/100' ) ( 'QAS/100' ) )
+      iv_old = 'DEMO_READER' iv_new = 'DEMO_NEW' iv_date = '20260230' ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_steps ) exp = 2 ).
+    LOOP AT lt_steps INTO DATA(ls_step).
+      cl_abap_unit_assert=>assert_equals( act = ls_step-status exp = 'BLOCKED' ).
+      cl_abap_unit_assert=>assert_equals( act = ls_step-action exp = 'CHECK_INPUT' ).
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD invalid_dependency_holds.
+    INSERT VALUE #( system_id = 'DEV' client_id = '100'
+      composite_name = 'DEMO_MISSING' member_name = 'DEMO_READER' ) INTO TABLE mt_links.
+    DATA(lt_steps) = lcl_batch_migration=>preview(
+      it_roles = mt_roles it_links = mt_links it_assignments = mt_assign
+      it_scopes = VALUE #( ( 'DEV/100' ) ( 'DEV/200' ) ( 'QAS/100' ) )
+      iv_old = 'DEMO_READER' iv_new = 'DEMO_NEW' iv_date = '20260101' ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_steps ) exp = 3 ).
+    READ TABLE lt_steps TRANSPORTING NO FIELDS WITH KEY system_id = 'DEV'
+      client_id = '100' action = 'CHECK_MEMBERSHIP' status = 'BLOCKED'.
+    cl_abap_unit_assert=>assert_subrc( exp = 0 ).
+    LOOP AT lt_steps INTO DATA(ls_step) WHERE status = 'HELD'.
+      cl_abap_unit_assert=>assert_equals( act = ls_step-action exp = 'CHECK_SCOPE' ).
+    ENDLOOP.
+    READ TABLE lt_steps TRANSPORTING NO FIELDS WITH KEY system_id = 'DEV'
+      client_id = '200' status = 'HELD'.
+    cl_abap_unit_assert=>assert_subrc( exp = 0 ).
+    READ TABLE lt_steps TRANSPORTING NO FIELDS WITH KEY system_id = 'QAS'
+      client_id = '100' status = 'HELD'.
+    cl_abap_unit_assert=>assert_subrc( exp = 0 ).
+  ENDMETHOD.
+
+  METHOD malformed_core_scope.
+    DATA(lt_steps) = lcl_batch_migration=>preview(
+      it_roles = mt_roles it_links = mt_links it_assignments = mt_assign
+      it_scopes = VALUE #( ( 'DEV/ABC' ) ( 'QAS/100' ) )
+      iv_old = 'DEMO_READER' iv_new = 'DEMO_NEW' iv_date = '20260101' ).
+    READ TABLE lt_steps TRANSPORTING NO FIELDS WITH KEY object_name = 'DEV/ABC' status = 'BLOCKED'.
+    cl_abap_unit_assert=>assert_subrc( exp = 0 ).
+    READ TABLE lt_steps TRANSPORTING NO FIELDS WITH KEY system_id = 'QAS' status = 'HELD'.
+    cl_abap_unit_assert=>assert_subrc( exp = 0 ).
   ENDMETHOD.
 ENDCLASS.
 
@@ -2520,4 +2521,3 @@ START-OF-SELECTION.
     CATCH cx_salv_msg INTO DATA(lx_error).
       MESSAGE lx_error->get_text( ) TYPE 'E'.
   ENDTRY.
-
