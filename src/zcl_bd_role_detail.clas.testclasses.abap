@@ -11,6 +11,10 @@ CLASS ltc_role_detail DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HAR
     METHODS unknown_role FOR TESTING.
     METHODS ambiguous_role FOR TESTING.
     METHODS missing_relationship FOR TESTING.
+    METHODS pair_scope FOR TESTING.
+    METHODS pair_duplicate FOR TESTING.
+    METHODS pair_invalid_second FOR TESTING.
+    METHODS pair_wrong_count FOR TESTING.
     METHODS detail IMPORTING iv_system TYPE zif_bd_types=>ty_role-system_id
                              iv_client TYPE zif_bd_types=>ty_role-client_id
                              iv_role TYPE zif_bd_types=>ty_role-role_name
@@ -66,6 +70,34 @@ CLASS ltc_role_detail IMPLEMENTATION.
     APPEND ls_role TO mt_roles.
     cl_abap_unit_assert=>assert_initial( detail( iv_system = ls_role-system_id
       iv_client = ls_role-client_id iv_role = ls_role-role_name ) ).
+  ENDMETHOD.
+  METHOD pair_scope.
+    DATA(lt_rows) = zcl_bd_role_detail=>build_pair(
+      it_selected = VALUE #( ( mt_roles[ system_id = 'DEV' client_id = '100' role_name = 'DEMO_READER' ] )
+                             ( mt_roles[ system_id = 'DEV' client_id = '200' role_name = 'DEMO_READER' ] ) )
+      it_roles = mt_roles it_links = mt_links it_assignments = mt_assign iv_date = '20260101' ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_rows ) exp = 6 ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-client_id exp = '100' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 5 ]-client_id exp = '200' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 6 ]-status exp = 'EXPIRED' ).
+  ENDMETHOD.
+  METHOD pair_duplicate.
+    DATA(ls_role) = mt_roles[ 1 ].
+    cl_abap_unit_assert=>assert_initial( zcl_bd_role_detail=>build_pair(
+      it_selected = VALUE #( ( ls_role ) ( ls_role ) )
+      it_roles = mt_roles it_links = mt_links it_assignments = mt_assign iv_date = '20260101' ) ).
+  ENDMETHOD.
+  METHOD pair_invalid_second.
+    DATA(ls_role) = mt_roles[ 1 ].
+    ls_role-role_name = 'UNKNOWN'.
+    cl_abap_unit_assert=>assert_initial( zcl_bd_role_detail=>build_pair(
+      it_selected = VALUE #( ( mt_roles[ 1 ] ) ( ls_role ) )
+      it_roles = mt_roles it_links = mt_links it_assignments = mt_assign iv_date = '20260101' ) ).
+  ENDMETHOD.
+  METHOD pair_wrong_count.
+    cl_abap_unit_assert=>assert_initial( zcl_bd_role_detail=>build_pair(
+      it_selected = mt_roles it_roles = mt_roles it_links = mt_links
+      it_assignments = mt_assign iv_date = '20260101' ) ).
   ENDMETHOD.
   METHOD missing_relationship.
     INSERT VALUE #( system_id = 'DEV' client_id = '100'

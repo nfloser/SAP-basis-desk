@@ -313,19 +313,17 @@ CLASS zcl_bd_gui_explorer IMPLEMENTATION.
       MESSAGE 'Open exactly two roles for inspection' TYPE 'S' DISPLAY LIKE 'W'.
       RETURN.
     ENDIF.
-    DATA lt_combined TYPE zcl_bd_role_detail=>ty_rows.
     DATA lt_selected TYPE zif_bd_types=>ty_roles.
     LOOP AT lt_pair INTO DATA(ls_entry).
-      DATA(lt_rows) = zcl_bd_role_detail=>build(
-        is_role = ls_entry-role it_roles = mt_inventory
-        it_links = mt_links it_assignments = mt_assignments iv_date = mv_date ).
-      IF lt_rows IS INITIAL.
-        MESSAGE 'Pair inspection unavailable; inconsistent role details' TYPE 'S' DISPLAY LIKE 'W'.
-        RETURN.
-      ENDIF.
       APPEND ls_entry-role TO lt_selected.
-      APPEND LINES OF lt_rows TO lt_combined.
     ENDLOOP.
+    DATA(lt_combined) = zcl_bd_role_detail=>build_pair(
+      it_selected = lt_selected it_roles = mt_inventory
+      it_links = mt_links it_assignments = mt_assignments iv_date = mv_date ).
+    IF lt_combined IS INITIAL.
+      MESSAGE 'Pair inspection unavailable; inconsistent role details' TYPE 'S' DISPLAY LIKE 'W'.
+      RETURN.
+    ENDIF.
     mo_workspace->clear_active( ).
     mt_visible = lt_selected.
     mt_detail = lt_combined.

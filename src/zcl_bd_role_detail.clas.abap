@@ -21,9 +21,38 @@ CLASS zcl_bd_role_detail DEFINITION PUBLIC FINAL CREATE PUBLIC.
                                  it_assignments TYPE zif_bd_types=>ty_assignments
                                  iv_date TYPE d
                        RETURNING VALUE(rt_rows) TYPE ty_rows.
+    CLASS-METHODS build_pair IMPORTING it_selected TYPE zif_bd_types=>ty_roles
+                                      it_roles TYPE zif_bd_types=>ty_roles
+                                      it_links TYPE zif_bd_types=>ty_memberships
+                                      it_assignments TYPE zif_bd_types=>ty_assignments
+                                      iv_date TYPE d
+                            RETURNING VALUE(rt_rows) TYPE ty_rows.
 ENDCLASS.
 
 CLASS zcl_bd_role_detail IMPLEMENTATION.
+  METHOD build_pair.
+    IF lines( it_selected ) <> 2.
+      RETURN.
+    ENDIF.
+    DATA(ls_first) = it_selected[ 1 ].
+    DATA(ls_second) = it_selected[ 2 ].
+    IF ls_first-system_id = ls_second-system_id
+       AND ls_first-client_id = ls_second-client_id
+       AND ls_first-role_name = ls_second-role_name.
+      RETURN.
+    ENDIF.
+    DATA lt_combined TYPE ty_rows.
+    LOOP AT it_selected INTO DATA(ls_role).
+      DATA(lt_rows) = build( is_role = ls_role it_roles = it_roles
+        it_links = it_links it_assignments = it_assignments iv_date = iv_date ).
+      IF lt_rows IS INITIAL.
+        RETURN.
+      ENDIF.
+      APPEND LINES OF lt_rows TO lt_combined.
+    ENDLOOP.
+    rt_rows = lt_combined.
+  ENDMETHOD.
+
   METHOD build.
     IF is_role-system_id IS INITIAL OR is_role-role_name IS INITIAL
        OR zcl_bd_assignments=>valid_date( iv_date ) = abap_false.
