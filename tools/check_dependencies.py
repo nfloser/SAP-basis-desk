@@ -75,7 +75,7 @@ def main():
     verify_portable(portable, optional)
     # The unconnected remote port/router must never be reached by the default UI.
     remote = {"zif_bd_remote_transport", "zcl_bd_remote_router"}
-    review = {"zif_bd_review_gateway", "zcl_bd_review_transition"}
+    review = {"zif_bd_review_gateway", "zcl_bd_review_transition", "zcl_bd_execution_cursor"}
     for name, source in sources.items():
         if name not in review and references(source) & review:
             raise ValueError(f"{name}: unconnected review boundary wired into demo")
