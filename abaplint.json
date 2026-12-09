@@ -1,0 +1,12 @@
+{
+  "global": {
+    "files": "/src/**/*.*"
+  },
+  "syntax": {
+    "version": "v740sp08",
+    "errorNamespace": "^(Z|Y|LCL_|LIF_|LTC_)"
+  },
+  "rules": {
+    "parser_error": true
+  }
+}
