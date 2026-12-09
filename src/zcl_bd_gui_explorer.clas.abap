@@ -33,7 +33,7 @@ CLASS zcl_bd_gui_explorer DEFINITION PUBLIC FINAL CREATE PUBLIC.
     METHODS on_toolbar FOR EVENT function_selected OF cl_gui_toolbar
                        IMPORTING fcode.
     METHODS refresh_toolbar RETURNING VALUE(rv_ok) TYPE abap_bool.
-    METHODS inspect_pair.
+    METHODS inspect_pair IMPORTING iv_diff TYPE abap_bool DEFAULT abap_false.
     METHODS refresh_views IMPORTING iv_header TYPE lvc_title.
     METHODS toolbar_failed.
 ENDCLASS.
@@ -302,6 +302,12 @@ CLASS zcl_bd_gui_explorer IMPLEMENTATION.
     IF sy-subrc <> 0.
       RETURN.
     ENDIF.
+    mo_toolbar->add_button( EXPORTING fcode = 'BD_DIFF' icon = space butn_type = 0
+      text = 'Differences' quickinfo = 'Compare two stored role detail sets'
+      is_checked = space is_disabled = lv_disabled EXCEPTIONS OTHERS = 1 ).
+    IF sy-subrc <> 0.
+      RETURN.
+    ENDIF.
     lv_disabled = xsdbool( mo_workspace->active_key( ) IS INITIAL ).
     mo_toolbar->add_button( EXPORTING fcode = 'BD_CLOSE_ACTIVE' icon = space butn_type = 0
       text = 'Close active' quickinfo = 'Close the active role'
@@ -317,6 +323,8 @@ CLASS zcl_bd_gui_explorer IMPLEMENTATION.
         CASE fcode.
           WHEN 'BD_PAIR'.
             inspect_pair( ).
+          WHEN 'BD_DIFF'.
+            inspect_pair( iv_diff = abap_true ).
           WHEN 'BD_CLOSE_ACTIVE'.
             DATA(lv_key) = mo_workspace->active_key( ).
             IF mo_workspace->close_role( lv_key ) = abap_true.
@@ -344,9 +352,19 @@ CLASS zcl_bd_gui_explorer IMPLEMENTATION.
     LOOP AT lt_pair INTO DATA(ls_entry).
       APPEND ls_entry-role TO lt_selected.
     ENDLOOP.
-    DATA(lt_combined) = zcl_bd_role_detail=>build_pair(
-      it_selected = lt_selected it_roles = mt_inventory
-      it_links = mt_links it_assignments = mt_assignments iv_date = mv_date ).
+    DATA lt_combined TYPE zcl_bd_role_detail=>ty_rows.
+    DATA lv_header TYPE lvc_title.
+    IF iv_diff = abap_true.
+      lt_combined = zcl_bd_detail_compare=>compare(
+        it_selected = lt_selected it_roles = mt_inventory it_links = mt_links
+        it_assignments = mt_assignments iv_date = mv_date ).
+      lv_header = 'Demo stored-data differences - not effective permissions'.
+    ELSE.
+      lt_combined = zcl_bd_role_detail=>build_pair(
+        it_selected = lt_selected it_roles = mt_inventory it_links = mt_links
+        it_assignments = mt_assignments iv_date = mv_date ).
+      lv_header = 'Demo pair inspection - grouped by role, not effective access'.
+    ENDIF.
     IF lt_combined IS INITIAL.
       MESSAGE 'Pair inspection unavailable; inconsistent role details' TYPE 'S' DISPLAY LIKE 'W'.
       RETURN.
@@ -354,7 +372,7 @@ CLASS zcl_bd_gui_explorer IMPLEMENTATION.
     mo_workspace->clear_active( ).
     mt_visible = lt_selected.
     mt_detail = lt_combined.
-    refresh_views( 'Demo pair inspection - grouped by role, not effective access' ).
+    refresh_views( lv_header ).
   ENDMETHOD.
 
   METHOD refresh_views.

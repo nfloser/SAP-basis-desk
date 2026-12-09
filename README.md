@@ -57,3 +57,7 @@ P_TREE offers a session-local toolbar role switcher (up to five) and combined in
 ## Change basket
 
 Stage multiple scoped synthetic single-role migrations in P_TREE via the context menu. The separate basket ALV shows all proposals or blocked/held diagnostics. See [change basket](docs/change-basket.md). No execution.
+
+## Stored role-detail differences
+
+Open exactly two roles and select Differences to mark matching and one-sided stored details. See [detail differences](docs/detail-differences.md). No effective authorization comparison.

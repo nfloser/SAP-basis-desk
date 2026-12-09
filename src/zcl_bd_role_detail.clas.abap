@@ -13,6 +13,8 @@ CLASS zcl_bd_role_detail DEFINITION PUBLIC FINAL CREATE PUBLIC.
              valid_from TYPE d,
              valid_to TYPE d,
              status TYPE c LENGTH 12,
+             compare_side TYPE c LENGTH 5,
+             difference TYPE c LENGTH 12,
            END OF ty_row,
            ty_rows TYPE STANDARD TABLE OF ty_row WITH EMPTY KEY.
     CLASS-METHODS build IMPORTING is_role TYPE zif_bd_types=>ty_role

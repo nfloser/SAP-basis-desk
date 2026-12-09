@@ -54,6 +54,12 @@
     "tests": false
   },
   {
+    "local": "lcl_detail_compare",
+    "global": "zcl_bd_detail_compare",
+    "optional": true,
+    "tests": true
+  },
+  {
     "local": "lcl_explorer",
     "global": "zcl_bd_gui_explorer",
     "optional": true,
