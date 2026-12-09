@@ -67,6 +67,11 @@ CLASS zcl_bd_local_member_reader IMPLEMENTATION.
         ENDIF.
         DATA(ls_checked) = zcl_bd_local_member_policy=>map_rows(
           is_query = is_query it_rows = lt_raw ).
+        IF ls_checked-status <> zif_bd_role_reader=>c_found
+           AND ls_checked-status <> zif_bd_role_reader=>c_empty.
+          rs_result-status = ls_checked-status.
+          RETURN.
+        ENDIF.
         " Do not return or partially expose any relationship before all checks pass.
         LOOP AT ls_checked-links INTO DATA(ls_link).
           IF can_display_role( ls_link-composite_name ) = abap_false

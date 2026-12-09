@@ -17,6 +17,10 @@ CLASS ltc_local_member_policy DEFINITION FINAL FOR TESTING DURATION SHORT RISK L
     METHODS found_without_links FOR TESTING.
     METHODS zero_client FOR TESTING.
     METHODS response_identity FOR TESTING.
+    METHODS exact_limit FOR TESTING.
+    METHODS unknown_status FOR TESTING.
+    METHODS wrong_reverse_anchor FOR TESTING.
+    METHODS invalid_client FOR TESTING.
 ENDCLASS.
 
 CLASS ltc_local_member_policy IMPLEMENTATION.
@@ -121,6 +125,36 @@ CLASS ltc_local_member_policy IMPLEMENTATION.
       it_rows = VALUE #( ( composite_name = 'DEMO_TEAM' member_name = 'DEMO_A' ) ) ).
     cl_abap_unit_assert=>assert_equals( act = ls_result-status exp = 'FOUND' ).
     cl_abap_unit_assert=>assert_equals( act = ls_result-links[ 1 ]-client_id exp = '000' ).
+  ENDMETHOD.
+  METHOD exact_limit.
+    DATA lt_rows TYPE zcl_bd_local_member_policy=>ty_raw_rows.
+    DO 1000 TIMES.
+      APPEND VALUE #( composite_name = 'DEMO_TEAM' member_name = |DEMO_{ sy-index }| ) TO lt_rows.
+    ENDDO.
+    DATA(ls_result) = zcl_bd_local_member_policy=>map_rows( is_query = ms_query it_rows = lt_rows ).
+    cl_abap_unit_assert=>assert_equals( act = ls_result-status exp = 'FOUND' ).
+    cl_abap_unit_assert=>assert_equals( act = lines( ls_result-links ) exp = 1000 ).
+  ENDMETHOD.
+  METHOD unknown_status.
+    DATA(ls_result) = zcl_bd_local_member_policy=>validate_response( is_query = ms_query
+      is_response = VALUE #( query = ms_query status = 'UNKNOWN' ) ).
+    cl_abap_unit_assert=>assert_equals( act = ls_result-status exp = 'ERROR' ).
+  ENDMETHOD.
+  METHOD wrong_reverse_anchor.
+    ms_query-direction = 'U'.
+    ms_query-anchor-role_name = 'DEMO_READER'.
+    DATA(ls_result) = zcl_bd_local_member_policy=>map_rows( is_query = ms_query
+      it_rows = VALUE #( ( composite_name = 'DEMO_TEAM' member_name = 'DEMO_READER' )
+                         ( composite_name = 'DEMO_OTHER' member_name = 'DEMO_WRITER' ) ) ).
+    cl_abap_unit_assert=>assert_equals( act = ls_result-status exp = 'ERROR' ).
+    cl_abap_unit_assert=>assert_initial( ls_result-links ).
+  ENDMETHOD.
+  METHOD invalid_client.
+    ms_query-anchor-client_id = 'ABC'.
+    DATA(ls_result) = zcl_bd_local_member_policy=>map_rows( is_query = ms_query
+      it_rows = VALUE #( ( composite_name = 'DEMO_TEAM' member_name = 'DEMO_A' ) ) ).
+    cl_abap_unit_assert=>assert_equals( act = ls_result-status exp = 'INVALID' ).
+    cl_abap_unit_assert=>assert_initial( ls_result-links ).
   ENDMETHOD.
   METHOD response_identity.
     DATA(ls_other) = ms_query.
