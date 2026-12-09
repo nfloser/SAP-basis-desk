@@ -52,6 +52,22 @@ jobs:
           cp portable/zbd_explorer.prog.abap "$RUNNER_TEMP/basisdesk-portable/src/"
           cd "$RUNNER_TEMP/basisdesk-portable"
           npx --yes --package=@abaplint/cli@2.120.140 abaplint abaplint.json
+      - name: Parse isolated M1 diagnostic source with canonical dependencies
+        run: |
+          mkdir -p "$RUNNER_TEMP/basisdesk-m1/src"
+          cp abaplint.json "$RUNNER_TEMP/basisdesk-m1/"
+          for object in zif_bd_types zif_bd_inventory zcl_bd_demo_provider zcl_bd_role_search zcl_bd_alv; do
+            cp src/"$object".*.xml "$RUNNER_TEMP/basisdesk-m1/src/"
+            for kind in intf clas; do
+              if [ -f "src/$object.$kind.abap" ]; then
+                cp "src/$object.$kind.abap" "$RUNNER_TEMP/basisdesk-m1/src/"
+              fi
+            done
+          done
+          cp src/zcl_bd_role_search.clas.testclasses.abap "$RUNNER_TEMP/basisdesk-m1/src/"
+          cp verification/zbd_m1_probe.prog.* "$RUNNER_TEMP/basisdesk-m1/src/"
+          cd "$RUNNER_TEMP/basisdesk-m1"
+          npx --yes --package=@abaplint/cli@2.120.140 abaplint abaplint.json
   offstack-unit:
     runs-on: ubuntu-latest
     timeout-minutes: 10
