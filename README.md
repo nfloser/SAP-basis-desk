@@ -4,7 +4,7 @@ Native ABAP administration workspace for SAP landscapes.
 
 **Development preview — synthetic data only.** The default branch contains the integrated demo source, not a released or SAP-runtime-validated product. No live SAP data is accessed and no changes are executed. Repository CI checks metadata and parses ABAP; it does not run ABAP Unit or activate the report. Sandbox verification is tracked in [#7](https://github.com/nfloser/SAP-basis-desk/issues/7).
 
-The executable report `ZBD_EXPLORER` is the thin selection/dispatch entry point for 16 global ABAP classes and two interfaces. Separate inventory, migration and transport UI controllers receive the provider interface; a shared SALV class handles flat displays. It makes no RFC calls and changes no SAP data. See [modular architecture and object installation order](docs/modular-architecture.md).
+The executable report `ZBD_EXPLORER` is the thin selection/dispatch entry point for 18 global ABAP classes and three interfaces. Separate inventory, migration and transport UI controllers receive the provider interface; a shared SALV class handles flat displays. It makes no RFC calls and changes no SAP data. See [modular architecture and object installation order](docs/modular-architecture.md).
 
 ## Try in an approved sandbox
 
@@ -41,3 +41,7 @@ P_BATCH and the standard S_SCOPE multiple-selection dialog accept explicit SID/N
 ## Synthetic transport explorer
 
 P_CTS lists request/import evidence; P_CTOBJ lists objects; P_CTCHK checks limited simulated deletion import prerequisites. See [transport explorer](docs/transport-explorer.md). No real CTS access, release or import.
+
+## Scoped exact role reads
+
+Explicit system/client/role queries distinguish missing roles from unavailable scopes and invalid/error responses. See [scoped role read](docs/scoped-role-read.md). The reader is synthetic only; no live SAP access is enabled.

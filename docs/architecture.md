@@ -45,3 +45,7 @@ Synthetic provider records preserve source/request and target identities. Reques
 The canonical implementation is now modular: global type and inventory interfaces, independent domain classes, separate class test includes and a UI-only report. See [modular architecture](modular-architecture.md). The single-report descriptions above are historical development slices; the portable report is a generated optional sandbox artifact.
 
 The report delegates mode-specific presentation to inventory, migration and transport controllers; a shared selection validator and SALV presentation class centralize cross-mode checks and table display. The controllers receive the inventory provider interface from the composition root in the report.
+
+## Scoped reader boundary
+
+The narrow ZIF_BD_ROLE_READER contract and ZCL_BD_SCOPED_READ validation service are separate from bulk synthetic inventory. See [scoped role read](scoped-role-read.md). The demo adapter is selected in the report; no live integration is enabled.

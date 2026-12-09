@@ -1246,6 +1246,7 @@ CLASS lcl_ui_inventory DEFINITION FINAL.
     CLASS-METHODS memberships IMPORTING io_provider TYPE REF TO lif_inventory
                                     is_options TYPE lcl_selection=>ty_options.
     CLASS-METHODS list_roles IMPORTING io_provider TYPE REF TO lif_inventory
+                                    io_reader TYPE REF TO lif_role_reader
                                     is_options TYPE lcl_selection=>ty_options
                          RETURNING VALUE(rt_roles) TYPE ty_roles.
 ENDCLASS.
@@ -1370,6 +1371,28 @@ CLASS lcl_ui_inventory IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD list_roles.
+    IF is_options-system_id IS NOT INITIAL AND is_options-client_input IS NOT INITIAL
+       AND is_options-role_name IS NOT INITIAL.
+      DATA(ls_result) = lcl_scoped_read=>read(
+        io_reader = io_reader
+        is_query = VALUE #( system_id = is_options-system_id
+          client_id = is_options-client_input role_name = is_options-role_name ) ).
+      CASE ls_result-status.
+        WHEN lif_role_reader=>c_found.
+          rt_roles = ls_result-roles.
+        WHEN lif_role_reader=>c_empty.
+          MESSAGE 'No matching role in the selected demo scope' TYPE 'S'.
+        WHEN lif_role_reader=>c_denied.
+          MESSAGE 'Role read denied; no result returned' TYPE 'E'.
+        WHEN lif_role_reader=>c_unavailable.
+          MESSAGE 'Selected scope unavailable; role existence unknown' TYPE 'E'.
+        WHEN lif_role_reader=>c_invalid.
+          MESSAGE 'Enter exact system, three-digit client and role' TYPE 'E'.
+        WHEN OTHERS.
+          MESSAGE 'Role read failed; role existence unknown' TYPE 'E'.
+      ENDCASE.
+      RETURN.
+    ENDIF.
     DATA(lo_search) = NEW lcl_search( io_provider ).
     IF is_options-client_input IS INITIAL.
       rt_roles = lo_search->find( iv_system = is_options-system_id iv_role = is_options-role_name ).
@@ -2935,8 +2958,9 @@ START-OF-SELECTION.
     WHEN 'USAGE' OR 'MEMBERS'.
       lcl_ui_inventory=>memberships( io_provider = lo_provider is_options = ls_options ).
     WHEN 'LIST'.
+      DATA(lo_reader) = NEW lcl_demo_role_reader( lo_provider ).
       DATA(lt_result) = lcl_ui_inventory=>list_roles(
-        io_provider = lo_provider is_options = ls_options ).
+        io_provider = lo_provider io_reader = lo_reader is_options = ls_options ).
       lcl_alv=>show( EXPORTING iv_title = 'BasisDesk - synthetic demo only'
                         CHANGING ct_table = lt_result ).
   ENDCASE.
