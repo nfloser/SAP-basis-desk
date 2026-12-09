@@ -9,3 +9,5 @@ Primary delivery is a modular ABAP package: separate global classes and interfac
 `src/` contains canonical global repository objects and the UI entry point. Keep domain logic outside the report. Register new classes in `tools/modules.json`, with their own ABAP Unit includes. Regenerate `portable/zbd_explorer.prog.abap` with `python3 tools/export_portable.py` after changes; CI verifies exact generation, object metadata and parses both variants. Never edit the generated file as a second implementation.
 
 Main may contain a clearly labeled synthetic development preview at the repository owner's explicit request. This does not waive live integration checks, runtime acceptance for a release, or required authorization. Never report parser checks as executed ABAP Unit tests.
+
+Before adding further optional features, prioritize the actual SAP acceptance gate in #7. Keep docs/install-order.md synchronized with new production objects; CI validates project dependencies, portable closure and the structural synthetic-only guard. Do not confuse the Python helper tests with actual ABAP Unit execution.

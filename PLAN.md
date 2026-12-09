@@ -30,3 +30,7 @@ The owner explicitly requested publishing the complete synthetic demo on main be
 ## Modular architecture checkpoint
 
 [#27](https://github.com/nfloser/SAP-basis-desk/issues/27) extracts global SE24/SE80 classes and interfaces. The portable report is generated only for optional sandbox testing. [#26](https://github.com/nfloser/SAP-basis-desk/issues/26) and #8 build on the modular provider boundary; #7 remains the runtime gate.
+
+## Integrated demo feature freeze and acceptance
+
+The current synthetic feature set includes workspace (#38), basket (#40), detail differences (#42), navigation/favorites (#44), drag/drop (#46) and whole-basket review (#48). #50 consolidates installation and acceptance. Use [the ordered object catalog](docs/install-order.md) and [the acceptance matrix](docs/acceptance.md) under #7. Prioritize actual SAP activation and defects over additional speculative features. The three live-reader drafts remain unmerged; RFC (#8), persistent audit, real approval and actual execution are separate gates, not completed by the demo. No official release before required runtime acceptance.

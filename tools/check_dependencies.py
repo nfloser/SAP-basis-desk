@@ -1,0 +1,87 @@
+"""Check static project dependencies, install order and demo isolation.
+
+This is intentionally not an ABAP semantic checker or security certification.
+"""
+import json
+import re
+from pathlib import Path
+from export_portable import strip_tree
+
+ROOT = Path(__file__).resolve().parents[1]
+SRC = ROOT / "src"
+REF = re.compile(r"\b(?:zcl_bd_|zif_bd_)\w+\b", re.I)
+
+
+def references(source):
+    # Ignore comment-only lines; retain template expressions and ordinary code.
+    code = "\n".join(line for line in source.splitlines()
+                     if not line.lstrip().startswith(("*", '"')))
+    return {match.lower() for match in REF.findall(code)}
+
+
+def verify_order(graph, order):
+    if len(order) != len(set(order)) or set(order) != set(graph):
+        raise ValueError("Install order must list every object exactly once")
+    positions = {name: index for index, name in enumerate(order)}
+    for name, dependencies in graph.items():
+        for dep in dependencies:
+            if dep not in graph:
+                raise ValueError(f"{name}: unknown project dependency {dep}")
+            if positions[dep] >= positions[name]:
+                raise ValueError(f"{name}: dependency {dep} must precede it")
+
+
+def verify_portable(sources, optional):
+    for name, source in sources.items():
+        if name in optional:
+            continue
+        leaked = references(source) & optional
+        if leaked:
+            raise ValueError(f"{name}: optional dependency in portable code: {sorted(leaked)}")
+
+
+def verify_demo_source(name, source):
+    code = "\n".join(line.split('"', 1)[0] for line in source.splitlines()
+                     if not line.lstrip().startswith("*"))
+    if re.search(r"^\s*(SELECT\s+|EXEC\s+SQL\b|OPEN\s+CURSOR\b|"
+                 r"COMMIT\s+WORK\b|ROLLBACK\s+WORK\b)", code, re.I | re.M):
+        raise ValueError(f"{name}: unexpected database statement in synthetic demo")
+    for match in re.finditer(r"\bCALL\s+FUNCTION\s+([^\s]+)", code, re.I):
+        if match.group(1).upper() != "'POPUP_GET_VALUES'":
+            raise ValueError(f"{name}: unexpected function module in synthetic demo")
+    if re.search(r"\bDESTINATION\b", code, re.I):
+        raise ValueError(f"{name}: unexpected RFC destination in synthetic demo")
+
+
+def main():
+    modules = json.loads((ROOT / "tools/modules.json").read_text(encoding="utf-8"))
+    optional = {m["global"] for m in modules if m["optional"]}
+    sources = {}
+    for pattern in ("*.clas.abap", "*.intf.abap", "*.prog.abap"):
+        for path in SRC.glob(pattern):
+            sources[path.name.split(".")[0]] = path.read_text(encoding="utf-8")
+    graph = {name: references(source) - {name} for name, source in sources.items()}
+    install = (ROOT / "docs/install-order.md").read_text(encoding="utf-8")
+    order = [name.lower() for name in re.findall(r"^\d+\. `(\w+)`", install, re.M)]
+    verify_order(graph, order)
+    portable = dict(sources)
+    portable["zbd_explorer"] = strip_tree(sources["zbd_explorer"])
+    for path in SRC.glob("*.clas.testclasses.abap"):
+        name = path.name.split(".")[0]
+        if name not in optional:
+            portable[name + ".tests"] = path.read_text(encoding="utf-8")
+    verify_portable(portable, optional)
+    for name, source in sources.items():
+        verify_demo_source(name, source)
+    test_pattern = re.compile(r"\bMETHODS\s+\w+\s+FOR\s+TESTING\b", re.I)
+    tests = sum(len(test_pattern.findall(p.read_text(encoding="utf-8")))
+                for p in SRC.glob("*.clas.testclasses.abap"))
+    portable_tests = len(test_pattern.findall(
+        (ROOT / "portable/zbd_explorer.prog.abap").read_text(encoding="utf-8")))
+    print(f"Verified {len(order)} objects in dependency order; "
+          f"{tests} ABAP Unit declarations, {portable_tests} portable. "
+          "ABAP Unit was not executed.")
+
+
+if __name__ == "__main__":
+    main()
