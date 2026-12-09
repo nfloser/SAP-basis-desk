@@ -29,3 +29,5 @@ The portable source is generated from the canonical global repository objects an
 11. Test P_CTS, P_CTOBJ and P_CTCHK using [transport explorer](transport-explorer.md); no extra configuration or transactions are required for synthetic data.
 
 12. Test the optional native [role detail workspace](role-detail-workspace.md), including exact scoped role selection, right-click menu, stale-detail clearing, resizing and Back/re-entry. The portable report does not include these GUI features.
+
+13. Test the [open-role workspace](open-role-workspace.md), toolbar selection, close, two-role inspection and reset. Actual native toolbar behavior is unverified.

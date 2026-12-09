@@ -36,6 +36,12 @@
     "tests": true
   },
   {
+    "local": "lcl_role_workspace",
+    "global": "zcl_bd_role_workspace",
+    "optional": true,
+    "tests": true
+  },
+  {
     "local": "lcl_explorer",
     "global": "zcl_bd_gui_explorer",
     "optional": true,

@@ -17,4 +17,4 @@ Native event contract: [SAP Help - Events of the Simple Tree](https://help.sap.c
 - Select root/system/client after a detail view; bottom clears. Test Back, re-entry, empty results, invalid date, splitter resizing and flat fallback. If any control/event is unsupported, use P_LIST and record the precise message. No installation or permissions workaround.
 - Run ABAP Unit for landscape and role details. Parser CI is not runtime verification. Live adapters remain separate branches.
 
-Tabs and drag-and-drop are not included. No transport execution, live SAP access or new dependencies outside standard classic GUI.
+A tab-like toolbar switcher and two-role inspection extend this workspace; see [open role workspace](open-role-workspace.md). Native tabstrips and drag-and-drop are not included. No transport execution, live SAP access or new dependencies outside standard classic GUI.

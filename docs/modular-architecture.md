@@ -17,7 +17,8 @@ The project uses separately activatable global ABAP classes and interfaces, not 
 | ZCL_BD_TRANSPORT | Synthetic CTS evidence | Types |
 | ZCL_BD_LANDSCAPE | Tree node model | Types, standard GUI node types |
 | ZCL_BD_ROLE_DETAIL | Scoped role relationship and assignment detail | Types, memberships, assignments |
-| ZCL_BD_GUI_EXPLORER | Native tree/control lifecycle and context menu | Landscape, role detail, inventory, standard GUI/SALV |
+| ZCL_BD_ROLE_WORKSPACE | Session-local open roles and active identity | Types |
+| ZCL_BD_GUI_EXPLORER | Native tree/control lifecycle and context menu | Landscape, role detail, role workspace, inventory, standard GUI/SALV |
 | ZCL_BD_SELECTION | Typed UI selection and cross-mode validation | Shared types, batch and audit types |
 | ZCL_BD_ALV | Shared flat SALV presentation | Standard SALV |
 | ZIF_BD_ROLE_READER | Exact scoped role read contract | Shared types |
@@ -28,11 +29,11 @@ The project uses separately activatable global ABAP classes and interfaces, not 
 | ZCL_BD_UI_TRANSPORT | Transport UI | Inventory contract, transport service, selection, ALV |
 | ZBD_EXPLORER | Selection screen and mode dispatch | Provider, selection, UI controllers, optional GUI explorer |
 
-ABAP Unit tests are in the owning global class's .clas.testclasses.abap source. Cross-module tests reside with the demo provider. All 90 previous test scenarios are preserved; 18 scoped-read scenarios are added (108 before workspace; 119 total after workspace; 104 in the generated non-tree demo). Test-only dependencies may reference other modules; activate the complete package before running the suite.
+ABAP Unit tests are in the owning global class's .clas.testclasses.abap source. Cross-module tests reside with the demo provider. All 90 previous test scenarios are preserved; 18 scoped-read scenarios are added (108 before workspace; 135 total after open-role workspace; 104 in the generated non-tree demo). Test-only dependencies may reference other modules; activate the complete package before running the suite.
 
 ## Installation in an approved SAP development sandbox
 
-Prefer importing the package using abapGit if already approved and available. Otherwise create separate global interfaces/classes using SE24 or SE80 and the source-code editor if the installed SAP release supports it. Use a permitted namespace/package; do not overwrite existing objects. Create ZIF_BD_TYPES first, then ZIF_BD_INVENTORY, then the demo provider and the independent services, then migration, batch, audit, landscape, role detail and GUI explorer, then selection and ALV, then ZIF_BD_ROLE_READER, ZCL_BD_SCOPED_READ and ZCL_BD_DEMO_ROLE_READER, then the three UI controllers, and finally ZBD_EXPLORER in SE38. Add test classes through the class test include and activate after all dependencies exist. Follow local transport and development rules. Exact editor availability, metadata import and activation are not verified; consult the local developer process if source-based creation is unavailable. The generated portable report remains the easiest optional standalone sandbox test and requires no extra objects.
+Prefer importing the package using abapGit if already approved and available. Otherwise create separate global interfaces/classes using SE24 or SE80 and the source-code editor if the installed SAP release supports it. Use a permitted namespace/package; do not overwrite existing objects. Create ZIF_BD_TYPES first, then ZIF_BD_INVENTORY, then the demo provider and the independent services, then migration, batch, audit, landscape, role detail, role workspace and GUI explorer, then selection and ALV, then ZIF_BD_ROLE_READER, ZCL_BD_SCOPED_READ and ZCL_BD_DEMO_ROLE_READER, then the three UI controllers, and finally ZBD_EXPLORER in SE38. Add test classes through the class test include and activate after all dependencies exist. Follow local transport and development rules. Exact editor availability, metadata import and activation are not verified; consult the local developer process if source-based creation is unavailable. The generated portable report remains the easiest optional standalone sandbox test and requires no extra objects.
 
 ## Developer workflow
 
