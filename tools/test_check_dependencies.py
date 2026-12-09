@@ -34,6 +34,17 @@ class DependencyChecks(unittest.TestCase):
     def test_optional_module_can_reference_optional(self):
         verify_portable({"zcl_bd_gui": "DATA x TYPE REF TO zcl_bd_gui."}, {"zcl_bd_gui"})
 
+    def test_optional_interface_leak(self):
+        with self.assertRaises(ValueError):
+            verify_portable({"report": "DATA x TYPE REF TO zif_bd_optional.",
+                             "zif_bd_optional": "INTERFACE zif_bd_optional."},
+                            {"zif_bd_optional"})
+
+    def test_excluded_interface_dependency(self):
+        verify_portable({"zif_bd_optional": "DATA x TYPE REF TO zcl_bd_optional.",
+                         "zcl_bd_optional": ""},
+                        {"zif_bd_optional", "zcl_bd_optional"})
+
     def test_demo_sql_rejected(self):
         with self.assertRaises(ValueError):
             verify_demo_source("bad", "  SELECT * FROM agr_define INTO TABLE lt_roles.")

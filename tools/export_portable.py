@@ -9,6 +9,7 @@ SRC = ROOT / "src"
 TARGET = ROOT / "portable/zbd_explorer.prog.abap"
 BEGIN = "* BEGIN OPTIONAL TREE"
 END = "* END OPTIONAL TREE"
+PORTABLE_INTERFACES = ("zif_bd_types", "zif_bd_inventory", "zif_bd_role_reader")
 
 
 def strip_tree(source: str) -> str:
@@ -57,7 +58,8 @@ def render() -> str:
     report = read("zbd_explorer.prog.abap")
     if not report.startswith("REPORT zbd_explorer.\n\n"):
         raise ValueError("Unexpected report header")
-    parts = ["REPORT zbd_explorer.\n", shared, localize(read("zif_bd_inventory.intf.abap")), localize(read("zif_bd_role_reader.intf.abap"))]
+    parts = ["REPORT zbd_explorer.\n", shared]
+    parts += [localize(read(name + ".intf.abap")) for name in PORTABLE_INTERFACES[1:]]
     parts += [localize(read(m["global"] + ".clas.abap")) for m in included]
     parts += [localize(read(m["global"] + ".clas.testclasses.abap")) for m in included if m["tests"]]
     parts += [strip_tree(localize(report.split("\n\n", 1)[1]))]
