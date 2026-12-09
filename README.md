@@ -27,3 +27,7 @@ The default P_LIST mode is flat SALV. P_TREE is optional native tree navigation,
 ## Simulated role migration
 
 P_PLAN previews a single-role migration for one explicit demo system/client. Supply P_ROLE, P_NEW and P_DATE. Existing targets and inconsistent references block the entire preview. All CTS, approval and deletion steps remain manual gates. See [migration preview](docs/migration-preview.md). No SAP changes are performed.
+
+## Simulated approval history
+
+Enable P_AUDIT in P_PLAN to display an in-memory scripted approval scenario. P_DEC=A/R, P_REASON and optional P_SELF demonstrate reviewer decisions and self-approval refusal. See [demo audit](docs/demo-audit.md). No real approval or persistent logging.

@@ -1005,6 +1005,262 @@ CLASS ltc_migration IMPLEMENTATION.
   ENDMETHOD.
 ENDCLASS.
 
+CLASS lcl_demo_audit DEFINITION FINAL.
+  PUBLIC SECTION.
+    TYPES ty_actor TYPE c LENGTH 12.
+    TYPES ty_reason TYPE c LENGTH 80.
+    TYPES ty_state TYPE c LENGTH 16.
+    TYPES: BEGIN OF ty_event,
+             preview_id TYPE c LENGTH 12,
+             seq_no TYPE i,
+             event_time TYPE timestamp,
+             system_id TYPE ty_role-system_id,
+             client_id TYPE ty_role-client_id,
+             old_role TYPE ty_role-role_name,
+             new_role TYPE ty_role-role_name,
+             key_date TYPE d,
+             actor TYPE ty_actor,
+             event_kind TYPE c LENGTH 16,
+             state TYPE ty_state,
+             reason TYPE ty_reason,
+             detail TYPE c LENGTH 100,
+           END OF ty_event,
+           ty_events TYPE STANDARD TABLE OF ty_event WITH EMPTY KEY.
+    CONSTANTS c_author TYPE ty_actor VALUE 'DEMO_AUTHOR'.
+    CONSTANTS c_reviewer TYPE ty_actor VALUE 'DEMO_REVIEW'.
+    METHODS constructor IMPORTING it_preview TYPE lcl_migration=>ty_steps.
+    METHODS decide IMPORTING it_current TYPE lcl_migration=>ty_steps
+                             iv_actor TYPE ty_actor
+                             iv_decision TYPE c
+                             iv_reason TYPE ty_reason
+                   RETURNING VALUE(rv_accepted) TYPE abap_bool.
+    METHODS history RETURNING VALUE(rt_events) TYPE ty_events.
+    METHODS state RETURNING VALUE(rv_state) TYPE ty_state.
+  PRIVATE SECTION.
+    DATA mt_snapshot TYPE lcl_migration=>ty_steps.
+    DATA mt_events TYPE ty_events.
+    DATA mv_state TYPE ty_state.
+    METHODS record IMPORTING iv_actor TYPE ty_actor
+                             iv_kind TYPE ty_event-event_kind
+                             iv_reason TYPE ty_reason OPTIONAL
+                             iv_detail TYPE ty_event-detail OPTIONAL.
+ENDCLASS.
+
+CLASS lcl_demo_audit IMPLEMENTATION.
+  METHOD constructor.
+    mt_snapshot = it_preview.
+    mv_state = 'OPEN'.
+    READ TABLE mt_snapshot INDEX 1 INTO DATA(ls_first).
+    IF sy-subrc <> 0 OR ls_first-system_id IS INITIAL
+       OR ls_first-old_role IS INITIAL OR ls_first-new_role IS INITIAL
+       OR ls_first-old_role = ls_first-new_role
+       OR lcl_assignments=>valid_date( ls_first-key_date ) = abap_false.
+      mv_state = 'BLOCKED'.
+    ENDIF.
+    DATA lv_seq TYPE i.
+    LOOP AT mt_snapshot INTO DATA(ls_step).
+      lv_seq = lv_seq + 1.
+      IF ls_step-step_no <> lv_seq
+         OR ls_step-system_id <> ls_first-system_id
+         OR ls_step-client_id <> ls_first-client_id
+         OR ls_step-old_role <> ls_first-old_role
+         OR ls_step-new_role <> ls_first-new_role
+         OR ls_step-key_date <> ls_first-key_date
+         OR ( ls_step-status <> 'PREVIEW' AND ls_step-status <> 'REVIEW'
+              AND ls_step-status <> 'MANUAL_GATE' ).
+        mv_state = 'BLOCKED'.
+      ENDIF.
+    ENDLOOP.
+    record( iv_actor = c_author iv_kind = 'SUBMITTED'
+            iv_detail = 'Synthetic preview snapshot; no actual change request.' ).
+  ENDMETHOD.
+
+  METHOD decide.
+    rv_accepted = abap_false.
+    IF mv_state <> 'OPEN'.
+      record( iv_actor = iv_actor iv_kind = 'REFUSED' iv_reason = iv_reason
+              iv_detail = 'Preview is blocked, stale or already decided.' ).
+      RETURN.
+    ENDIF.
+    IF iv_actor <> c_reviewer.
+      record( iv_actor = iv_actor iv_kind = 'REFUSED' iv_reason = iv_reason
+              iv_detail = 'Only the distinct simulated reviewer may decide.' ).
+      RETURN.
+    ENDIF.
+    IF ( iv_decision <> 'A' AND iv_decision <> 'R' ) OR iv_reason IS INITIAL.
+      record( iv_actor = iv_actor iv_kind = 'REFUSED' iv_reason = iv_reason
+              iv_detail = 'A or R and a non-empty reason are required.' ).
+      RETURN.
+    ENDIF.
+    IF it_current <> mt_snapshot.
+      mv_state = 'STALE'.
+      record( iv_actor = iv_actor iv_kind = 'REFUSED' iv_reason = iv_reason
+              iv_detail = 'Current preview differs; regenerate and review a new snapshot.' ).
+      RETURN.
+    ENDIF.
+    IF iv_decision = 'A'.
+      mv_state = 'DEMO_APPROVED'.
+      record( iv_actor = iv_actor iv_kind = 'DEMO_APPROVAL' iv_reason = iv_reason
+              iv_detail = 'Preview only. Manual gates, authorizations and actual approvals remain open.' ).
+    ELSE.
+      mv_state = 'DEMO_REJECTED'.
+      record( iv_actor = iv_actor iv_kind = 'DEMO_REJECTION' iv_reason = iv_reason
+              iv_detail = 'Preview rejected; no execution path exists.' ).
+    ENDIF.
+    rv_accepted = abap_true.
+  ENDMETHOD.
+
+  METHOD record.
+    DATA ls_event TYPE ty_event.
+    ls_event-preview_id = 'DEMO-1'.
+    ls_event-seq_no = lines( mt_events ) + 1.
+    GET TIME STAMP FIELD ls_event-event_time.
+    READ TABLE mt_snapshot INDEX 1 INTO DATA(ls_first).
+    IF sy-subrc = 0.
+      ls_event-system_id = ls_first-system_id.
+      ls_event-client_id = ls_first-client_id.
+      ls_event-old_role = ls_first-old_role.
+      ls_event-new_role = ls_first-new_role.
+      ls_event-key_date = ls_first-key_date.
+    ENDIF.
+    ls_event-actor = iv_actor.
+    ls_event-event_kind = iv_kind.
+    ls_event-state = mv_state.
+    ls_event-reason = iv_reason.
+    ls_event-detail = iv_detail.
+    APPEND ls_event TO mt_events.
+  ENDMETHOD.
+
+  METHOD history.
+    rt_events = mt_events.
+  ENDMETHOD.
+
+  METHOD state.
+    rv_state = mv_state.
+  ENDMETHOD.
+ENDCLASS.
+
+CLASS ltc_demo_audit DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
+  PRIVATE SECTION.
+    DATA mt_plan TYPE lcl_migration=>ty_steps.
+    METHODS setup.
+    METHODS approval FOR TESTING.
+    METHODS rejection FOR TESTING.
+    METHODS self_approval FOR TESTING.
+    METHODS blocked_plan FOR TESTING.
+    METHODS stale_plan FOR TESTING.
+    METHODS repeat_decision FOR TESTING.
+    METHODS missing_reason FOR TESTING.
+    METHODS scope_mismatch FOR TESTING.
+    METHODS immutable_snapshot FOR TESTING.
+ENDCLASS.
+
+CLASS ltc_demo_audit IMPLEMENTATION.
+  METHOD setup.
+    DATA(lo_demo) = NEW lcl_demo( ).
+    mt_plan = lcl_migration=>preview(
+      it_roles = lo_demo->lif_inventory~list_roles( )
+      it_links = lo_demo->lif_inventory~list_memberships( )
+      it_assignments = lo_demo->lif_inventory~list_assignments( )
+      iv_system = 'DEV' iv_client = '100' iv_old = 'DEMO_READER'
+      iv_new = 'DEMO_NEW' iv_date = '20260101' ).
+  ENDMETHOD.
+
+  METHOD approval.
+    DATA(lo_audit) = NEW lcl_demo_audit( mt_plan ).
+    cl_abap_unit_assert=>assert_equals( act = lo_audit->state( ) exp = 'OPEN' ).
+    DATA(lv_ok) = lo_audit->decide( it_current = mt_plan
+      iv_actor = lcl_demo_audit=>c_reviewer iv_decision = 'A' iv_reason = 'Demo review' ).
+    cl_abap_unit_assert=>assert_equals( act = lv_ok exp = abap_true ).
+    cl_abap_unit_assert=>assert_equals( act = lo_audit->state( ) exp = 'DEMO_APPROVED' ).
+    DATA(lt_events) = lo_audit->history( ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_events ) exp = 2 ).
+    cl_abap_unit_assert=>assert_equals( act = lt_events[ 1 ]-actor exp = lcl_demo_audit=>c_author ).
+    cl_abap_unit_assert=>assert_equals( act = lt_events[ 2 ]-seq_no exp = 2 ).
+    cl_abap_unit_assert=>assert_equals( act = lt_events[ 2 ]-reason exp = 'Demo review' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_events[ 2 ]-system_id exp = 'DEV' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_events[ 2 ]-client_id exp = '100' ).
+    cl_abap_unit_assert=>assert_not_initial( lt_events[ 2 ]-event_time ).
+  ENDMETHOD.
+
+  METHOD rejection.
+    DATA(lo_audit) = NEW lcl_demo_audit( mt_plan ).
+    DATA(lv_ok) = lo_audit->decide( it_current = mt_plan
+      iv_actor = lcl_demo_audit=>c_reviewer iv_decision = 'R' iv_reason = 'Demo rejection' ).
+    cl_abap_unit_assert=>assert_equals( act = lv_ok exp = abap_true ).
+    cl_abap_unit_assert=>assert_equals( act = lo_audit->state( ) exp = 'DEMO_REJECTED' ).
+  ENDMETHOD.
+
+  METHOD self_approval.
+    DATA(lo_audit) = NEW lcl_demo_audit( mt_plan ).
+    DATA(lv_ok) = lo_audit->decide( it_current = mt_plan
+      iv_actor = lcl_demo_audit=>c_author iv_decision = 'A' iv_reason = 'Self review' ).
+    cl_abap_unit_assert=>assert_initial( lv_ok ).
+    cl_abap_unit_assert=>assert_equals( act = lo_audit->state( ) exp = 'OPEN' ).
+    DATA(lt_events) = lo_audit->history( ).
+    cl_abap_unit_assert=>assert_equals( act = lt_events[ 2 ]-event_kind exp = 'REFUSED' ).
+  ENDMETHOD.
+
+  METHOD blocked_plan.
+    mt_plan[ 1 ]-status = 'BLOCKED'.
+    DATA(lo_audit) = NEW lcl_demo_audit( mt_plan ).
+    DATA(lv_ok) = lo_audit->decide( it_current = mt_plan
+      iv_actor = lcl_demo_audit=>c_reviewer iv_decision = 'A' iv_reason = 'Blocked demo' ).
+    cl_abap_unit_assert=>assert_initial( lv_ok ).
+    cl_abap_unit_assert=>assert_equals( act = lo_audit->state( ) exp = 'BLOCKED' ).
+  ENDMETHOD.
+
+  METHOD stale_plan.
+    DATA(lo_audit) = NEW lcl_demo_audit( mt_plan ).
+    DATA(lt_changed) = mt_plan.
+    lt_changed[ 1 ]-note = 'Changed preview'.
+    DATA(lv_ok) = lo_audit->decide( it_current = lt_changed
+      iv_actor = lcl_demo_audit=>c_reviewer iv_decision = 'A' iv_reason = 'Changed data' ).
+    cl_abap_unit_assert=>assert_initial( lv_ok ).
+    cl_abap_unit_assert=>assert_equals( act = lo_audit->state( ) exp = 'STALE' ).
+  ENDMETHOD.
+
+  METHOD repeat_decision.
+    DATA(lo_audit) = NEW lcl_demo_audit( mt_plan ).
+    DATA(lv_ok) = lo_audit->decide( it_current = mt_plan
+      iv_actor = lcl_demo_audit=>c_reviewer iv_decision = 'A' iv_reason = 'First decision' ).
+    cl_abap_unit_assert=>assert_equals( act = lv_ok exp = abap_true ).
+    lv_ok = lo_audit->decide( it_current = mt_plan
+      iv_actor = lcl_demo_audit=>c_reviewer iv_decision = 'R' iv_reason = 'Second decision' ).
+    cl_abap_unit_assert=>assert_initial( lv_ok ).
+    cl_abap_unit_assert=>assert_equals( act = lo_audit->state( ) exp = 'DEMO_APPROVED' ).
+    DATA(lt_events) = lo_audit->history( ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_events ) exp = 3 ).
+  ENDMETHOD.
+
+  METHOD missing_reason.
+    DATA(lo_audit) = NEW lcl_demo_audit( mt_plan ).
+    DATA(lv_ok) = lo_audit->decide( it_current = mt_plan
+      iv_actor = lcl_demo_audit=>c_reviewer iv_decision = 'A' iv_reason = space ).
+    cl_abap_unit_assert=>assert_initial( lv_ok ).
+    cl_abap_unit_assert=>assert_equals( act = lo_audit->state( ) exp = 'OPEN' ).
+  ENDMETHOD.
+
+  METHOD scope_mismatch.
+    mt_plan[ 2 ]-client_id = '200'.
+    DATA(lo_audit) = NEW lcl_demo_audit( mt_plan ).
+    cl_abap_unit_assert=>assert_equals( act = lo_audit->state( ) exp = 'BLOCKED' ).
+  ENDMETHOD.
+
+  METHOD immutable_snapshot.
+    DATA(lo_audit) = NEW lcl_demo_audit( mt_plan ).
+    DATA(lt_original) = mt_plan.
+    mt_plan[ 1 ]-note = 'Caller changed data'.
+    DATA(lt_events) = lo_audit->history( ).
+    CLEAR lt_events.
+    DATA(lv_ok) = lo_audit->decide( it_current = lt_original
+      iv_actor = lcl_demo_audit=>c_reviewer iv_decision = 'A' iv_reason = 'Original snapshot' ).
+    cl_abap_unit_assert=>assert_equals( act = lv_ok exp = abap_true ).
+    lt_events = lo_audit->history( ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_events ) exp = 2 ).
+  ENDMETHOD.
+ENDCLASS.
+
 PARAMETERS: p_sys TYPE c LENGTH 3,
             p_clnt TYPE c LENGTH 3,
             p_role TYPE c LENGTH 30.
@@ -1019,8 +1275,21 @@ PARAMETERS: p_user TYPE ty_assignment-user_name,
             p_rsys TYPE c LENGTH 3,
             p_rclnt TYPE c LENGTH 3,
             p_new TYPE ty_role-role_name.
+PARAMETERS: p_audit AS CHECKBOX,
+            p_self AS CHECKBOX,
+            p_dec TYPE c LENGTH 1,
+            p_reason TYPE lcl_demo_audit=>ty_reason.
 
 START-OF-SELECTION.
+  IF p_audit = abap_true AND p_plan = abap_false.
+    MESSAGE 'Demo audit is available only in migration preview mode' TYPE 'E'.
+  ENDIF.
+  IF p_audit = abap_false AND ( p_self = abap_true OR p_dec IS NOT INITIAL OR p_reason IS NOT INITIAL ).
+    MESSAGE 'Enable demo audit or clear its decision fields' TYPE 'E'.
+  ENDIF.
+  IF p_audit = abap_true AND p_dec IS INITIAL AND ( p_self = abap_true OR p_reason IS NOT INITIAL ).
+    MESSAGE 'Choose A or R, or clear actor and reason for submission only' TYPE 'E'.
+  ENDIF.
   IF p_plan = abap_false AND p_new IS NOT INITIAL.
     MESSAGE 'Clear new role field outside migration preview' TYPE 'E'.
   ENDIF.
@@ -1108,6 +1377,38 @@ START-OF-SELECTION.
       CATCH cx_salv_msg INTO DATA(lx_plan_error).
         MESSAGE lx_plan_error->get_text( ) TYPE 'E'.
     ENDTRY.
+    IF p_audit = abap_true.
+      DATA(lo_audit) = NEW lcl_demo_audit( lt_plan ).
+      IF p_dec IS NOT INITIAL.
+        DATA(lv_actor) = lcl_demo_audit=>c_reviewer.
+        IF p_self = abap_true.
+          lv_actor = lcl_demo_audit=>c_author.
+        ENDIF.
+        DATA(lt_current_plan) = lcl_migration=>preview(
+          it_roles = lo_plan_demo->lif_inventory~list_roles( )
+          it_links = lo_plan_demo->lif_inventory~list_memberships( )
+          it_assignments = lo_plan_demo->lif_inventory~list_assignments( )
+          iv_system = p_sys iv_client = CONV #( p_clnt )
+          iv_old = p_role iv_new = p_new iv_date = p_date ).
+        DATA(lv_decision_ok) = lo_audit->decide(
+          it_current = lt_current_plan iv_actor = lv_actor
+          iv_decision = p_dec iv_reason = p_reason ).
+        IF lv_decision_ok = abap_false.
+          MESSAGE 'Demo decision refused; see history' TYPE 'S' DISPLAY LIKE 'W'.
+        ENDIF.
+      ENDIF.
+      DATA(lt_history) = lo_audit->history( ).
+      TRY.
+          cl_salv_table=>factory( IMPORTING r_salv_table = DATA(lo_history_alv)
+                                  CHANGING t_table = lt_history ).
+          lo_history_alv->get_display_settings( )->set_list_header( 'BasisDesk - DEMO audit, not SAP approval' ).
+          lo_history_alv->get_functions( )->set_all( abap_true ).
+          lo_history_alv->get_columns( )->set_optimize( abap_true ).
+          lo_history_alv->display( ).
+        CATCH cx_salv_msg INTO DATA(lx_history_error).
+          MESSAGE lx_history_error->get_text( ) TYPE 'E'.
+      ENDTRY.
+    ENDIF.
     RETURN.
   ENDIF.
   IF p_cmp = abap_true.

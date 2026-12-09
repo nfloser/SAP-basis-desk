@@ -21,3 +21,5 @@ The exact SAP_BASIS support package, frontend version, availability of individua
 The portable source is generated from the canonical report, omitting only the optional tree, its event lifecycle and its four tree tests. All other features and tests are retained. The developer-side Python exporter and GitHub CI are not SAP runtime requirements. Use the already generated file without installing anything. If the portable report itself does not activate, record the exact syntax or authorization error rather than assuming compatibility.
 
 8. Test P_PLAN in both variants using the [migration preview scenarios](migration-preview.md). Clear P_NEW before switching back to other modes. No additional authorization or SAP configuration is needed beyond the existing report sandbox prerequisites.
+
+9. Test scripted P_AUDIT scenarios in both reports using [demo audit](demo-audit.md). No database, additional authorization or installation is required beyond report sandbox prerequisites.
