@@ -46,3 +46,16 @@ The following order covers production-source dependencies. Test includes can ref
 CI checks the order against project object references in canonical production files. This is a structural dependency check, not an SAP activation or semantic type check. Test classes are stored in the corresponding .clas.testclasses.abap files; use the class test include and run ABAP Unit after installing all objects. The optional GUI classes are part of the full package, not the standalone report.
 
 After the [acceptance matrix](acceptance.md) succeeds, an authorized developer may create the report transaction ZBASISDESK using SE93 in accordance with local transport and naming rules. The transaction is not currently delivered or verified. The actual live adapter candidates remain outside main.
+
+## Unapproved native reader candidates — do not install with the synthetic demo
+
+This draft-only extension records production-source dependencies for repository checks, not permission to deploy. Only after explicit local approval, activation and security acceptance, create the following objects in an approved sandbox. The default report never instantiates these classes.
+
+39. `ZIF_BD_MEMBERSHIP_READER` — Stored membership contract. [Source](../src/zif_bd_membership_reader.intf.abap)
+40. `ZIF_BD_ASSIGNMENT_READER` — Exact assignment contract. [Source](../src/zif_bd_assignment_reader.intf.abap)
+41. `ZCL_BD_LOCAL_ROLE_POLICY` — Pure scope and role mapping. [Source](../src/zcl_bd_local_role_policy.clas.abap)
+42. `ZCL_BD_LOCAL_MEMBER_POLICY` — Pure membership mapping. [Source](../src/zcl_bd_local_member_policy.clas.abap)
+43. `ZCL_BD_LOCAL_ASSIGN_POLICY` — Pure assignment mapping. [Source](../src/zcl_bd_local_assign_policy.clas.abap)
+44. `ZCL_BD_LOCAL_ROLE_READER` — Native role read candidate. [Source](../src/zcl_bd_local_role_reader.clas.abap)
+45. `ZCL_BD_LOCAL_MEMBER_READER` — Native membership read candidate. [Source](../src/zcl_bd_local_member_reader.clas.abap)
+46. `ZCL_BD_LOCAL_ASSIGN_READER` — Native assignment read candidate. [Source](../src/zcl_bd_local_assign_reader.clas.abap)
