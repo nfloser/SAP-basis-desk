@@ -40,6 +40,7 @@ ENDCLASS.
 
 CLASS lcl_search IMPLEMENTATION.
   METHOD constructor.
+    ASSERT io_provider IS BOUND.
     mo_provider = io_provider.
   ENDMETHOD.
   METHOD find.
@@ -59,31 +60,6 @@ CLASS lcl_search IMPLEMENTATION.
     SORT rt_roles BY system_id client_id role_name.
   ENDMETHOD.
 ENDCLASS.
-
-PARAMETERS: p_sys TYPE c LENGTH 3,
-            p_clnt TYPE c LENGTH 3,
-            p_role TYPE c LENGTH 30.
-
-START-OF-SELECTION.
-  DATA(lo_search) = NEW lcl_search( NEW lcl_demo( ) ).
-  DATA lt_result TYPE ty_roles.
-  IF p_clnt IS INITIAL.
-    lt_result = lo_search->find( iv_system = p_sys iv_role = p_role ).
-  ELSE.
-    IF p_clnt CN '0123456789'.
-      MESSAGE 'Enter a three-digit client' TYPE 'E'.
-    ENDIF.
-    lt_result = lo_search->find( iv_system = p_sys iv_client = CONV #( p_clnt ) iv_role = p_role ).
-  ENDIF.
-  TRY.
-      cl_salv_table=>factory( IMPORTING r_salv_table = DATA(lo_alv)
-                             CHANGING t_table = lt_result ).
-      lo_alv->get_display_settings( )->set_list_header( 'BasisDesk - synthetic demo only' ).
-      lo_alv->get_functions( )->set_all( abap_true ).
-      lo_alv->display( ).
-    CATCH cx_salv_msg INTO DATA(lx_error).
-      MESSAGE lx_error->get_text( ) TYPE 'E'.
-  ENDTRY.
 
 CLASS ltc_search DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
   PRIVATE SECTION.
@@ -114,3 +90,29 @@ CLASS ltc_search IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals( act = lines( lo_search->find( ) ) exp = 4 ).
   ENDMETHOD.
 ENDCLASS.
+
+PARAMETERS: p_sys TYPE c LENGTH 3,
+            p_clnt TYPE c LENGTH 3,
+            p_role TYPE c LENGTH 30.
+
+START-OF-SELECTION.
+  DATA(lo_search) = NEW lcl_search( NEW lcl_demo( ) ).
+  DATA lt_result TYPE ty_roles.
+  IF p_clnt IS INITIAL.
+    lt_result = lo_search->find( iv_system = p_sys iv_role = p_role ).
+  ELSE.
+    IF strlen( p_clnt ) <> 3 OR p_clnt CN '0123456789'.
+      MESSAGE 'Enter a three-digit client' TYPE 'E'.
+    ENDIF.
+    lt_result = lo_search->find( iv_system = p_sys iv_client = CONV #( p_clnt ) iv_role = p_role ).
+  ENDIF.
+  TRY.
+      cl_salv_table=>factory( IMPORTING r_salv_table = DATA(lo_alv)
+                             CHANGING t_table = lt_result ).
+      lo_alv->get_display_settings( )->set_list_header( 'BasisDesk - synthetic demo only' ).
+      lo_alv->get_functions( )->set_all( abap_true ).
+      lo_alv->display( ).
+    CATCH cx_salv_msg INTO DATA(lx_error).
+      MESSAGE lx_error->get_text( ) TYPE 'E'.
+  ENDTRY.
+
