@@ -17,9 +17,22 @@ TYPES: BEGIN OF ty_membership,
        ty_memberships TYPE SORTED TABLE OF ty_membership
          WITH UNIQUE KEY system_id client_id composite_name member_name.
 
+TYPES: BEGIN OF ty_assignment,
+         system_id TYPE ty_role-system_id,
+         client_id TYPE ty_role-client_id,
+         user_name TYPE c LENGTH 12,
+         role_name TYPE ty_role-role_name,
+         valid_from TYPE d,
+         valid_to TYPE d,
+         origin TYPE c LENGTH 12,
+       END OF ty_assignment,
+       ty_assignments TYPE SORTED TABLE OF ty_assignment WITH UNIQUE KEY
+         system_id client_id user_name role_name valid_from valid_to origin.
+
 INTERFACE lif_inventory.
   METHODS list_roles RETURNING VALUE(rt_roles) TYPE ty_roles.
   METHODS list_memberships RETURNING VALUE(rt_links) TYPE ty_memberships.
+  METHODS list_assignments RETURNING VALUE(rt_assignments) TYPE ty_assignments.
 ENDINTERFACE.
 
 CLASS lcl_demo DEFINITION FINAL.
@@ -51,6 +64,19 @@ CLASS lcl_demo IMPLEMENTATION.
     rt_links = VALUE #(
       ( system_id = 'DEV' client_id = '100' composite_name = 'DEMO_TEAM' member_name = 'DEMO_READER' )
       ( system_id = 'QAS' client_id = '100' composite_name = 'DEMO_REVIEW' member_name = 'DEMO_READER' ) ).
+  ENDMETHOD.
+  METHOD lif_inventory~list_assignments.
+    rt_assignments = VALUE #(
+      ( system_id = 'DEV' client_id = '100' user_name = 'DEMO_USER01'
+        role_name = 'DEMO_READER' valid_from = '20250101' valid_to = '99991231' origin = 'DIRECT' )
+      ( system_id = 'DEV' client_id = '100' user_name = 'DEMO_USER02'
+        role_name = 'DEMO_TEAM' valid_from = '20250101' valid_to = '99991231' origin = 'DIRECT' )
+      ( system_id = 'DEV' client_id = '100' user_name = 'DEMO_USER02'
+        role_name = 'DEMO_READER' valid_from = '20250101' valid_to = '99991231' origin = 'COMPOSITE' )
+      ( system_id = 'DEV' client_id = '200' user_name = 'DEMO_USER01'
+        role_name = 'DEMO_READER' valid_from = '20200101' valid_to = '20241231' origin = 'DIRECT' )
+      ( system_id = 'QAS' client_id = '100' user_name = 'DEMO_USER01'
+        role_name = 'DEMO_READER' valid_from = '20250101' valid_to = '99991231' origin = 'DIRECT' ) ).
   ENDMETHOD.
 ENDCLASS.
 
@@ -269,15 +295,288 @@ CLASS ltc_memberships IMPLEMENTATION.
   ENDMETHOD.
 ENDCLASS.
 
+CLASS lcl_assignments DEFINITION FINAL.
+  PUBLIC SECTION.
+    TYPES: BEGIN OF ty_row,
+             system_id TYPE ty_role-system_id,
+             client_id TYPE ty_role-client_id,
+             user_name TYPE ty_assignment-user_name,
+             role_name TYPE ty_role-role_name,
+             valid_from TYPE d,
+             valid_to TYPE d,
+             origin TYPE ty_assignment-origin,
+             validity TYPE c LENGTH 12,
+             role_status TYPE c LENGTH 12,
+           END OF ty_row,
+           ty_rows TYPE STANDARD TABLE OF ty_row WITH EMPTY KEY.
+    CLASS-METHODS valid_date IMPORTING iv_date TYPE d
+                             RETURNING VALUE(rv_valid) TYPE abap_bool.
+    CLASS-METHODS find IMPORTING it_roles TYPE ty_roles
+                                 it_assignments TYPE ty_assignments
+                                 iv_as_of TYPE d
+                                 iv_user TYPE ty_assignment-user_name OPTIONAL
+                                 iv_role TYPE ty_role-role_name OPTIONAL
+                                 iv_system TYPE ty_role-system_id OPTIONAL
+                                 iv_client TYPE ty_role-client_id OPTIONAL
+                       RETURNING VALUE(rt_rows) TYPE ty_rows.
+ENDCLASS.
+
+CLASS lcl_assignments IMPLEMENTATION.
+  METHOD valid_date.
+    rv_valid = abap_false.
+    IF iv_date IS INITIAL OR iv_date CN '0123456789'.
+      RETURN.
+    ENDIF.
+    DATA lv_year TYPE i.
+    DATA lv_month TYPE i.
+    DATA lv_day TYPE i.
+    DATA lv_max TYPE i.
+    lv_year = iv_date(4).
+    lv_month = iv_date+4(2).
+    lv_day = iv_date+6(2).
+    IF lv_year < 1 OR lv_month < 1 OR lv_month > 12 OR lv_day < 1.
+      RETURN.
+    ENDIF.
+    CASE lv_month.
+      WHEN 4 OR 6 OR 9 OR 11.
+        lv_max = 30.
+      WHEN 2.
+        lv_max = 28.
+        IF lv_year MOD 400 = 0 OR ( lv_year MOD 4 = 0 AND lv_year MOD 100 <> 0 ).
+          lv_max = 29.
+        ENDIF.
+      WHEN OTHERS.
+        lv_max = 31.
+    ENDCASE.
+    rv_valid = xsdbool( lv_day <= lv_max ).
+  ENDMETHOD.
+
+  METHOD find.
+    LOOP AT it_assignments INTO DATA(ls_assignment).
+      IF iv_system IS NOT INITIAL AND ls_assignment-system_id <> iv_system.
+        CONTINUE.
+      ENDIF.
+      IF iv_client IS SUPPLIED AND ls_assignment-client_id <> iv_client.
+        CONTINUE.
+      ENDIF.
+      IF iv_user IS NOT INITIAL AND ls_assignment-user_name <> iv_user.
+        CONTINUE.
+      ENDIF.
+      IF iv_role IS NOT INITIAL AND ls_assignment-role_name <> iv_role.
+        CONTINUE.
+      ENDIF.
+      DATA(ls_row) = CORRESPONDING ty_row( ls_assignment ).
+      IF valid_date( iv_as_of ) = abap_false.
+        ls_row-validity = 'BAD_KEY_DATE'.
+      ELSEIF valid_date( ls_assignment-valid_from ) = abap_false
+          OR valid_date( ls_assignment-valid_to ) = abap_false
+          OR ls_assignment-valid_from > ls_assignment-valid_to.
+        ls_row-validity = 'INVALID'.
+      ELSEIF iv_as_of < ls_assignment-valid_from.
+        ls_row-validity = 'FUTURE'.
+      ELSEIF iv_as_of > ls_assignment-valid_to.
+        ls_row-validity = 'EXPIRED'.
+      ELSE.
+        ls_row-validity = 'ACTIVE'.
+      ENDIF.
+      READ TABLE it_roles TRANSPORTING NO FIELDS WITH KEY
+        system_id = ls_assignment-system_id client_id = ls_assignment-client_id
+        role_name = ls_assignment-role_name.
+      IF sy-subrc = 0.
+        ls_row-role_status = 'OK'.
+      ELSE.
+        ls_row-role_status = 'MISSING'.
+      ENDIF.
+      APPEND ls_row TO rt_rows.
+    ENDLOOP.
+  ENDMETHOD.
+ENDCLASS.
+
+CLASS ltc_assignments DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
+  PRIVATE SECTION.
+    METHODS role_global FOR TESTING.
+    METHODS scope_isolation FOR TESTING.
+    METHODS user_and_role FOR TESTING.
+    METHODS origins_preserved FOR TESTING.
+    METHODS inclusive_dates FOR TESTING.
+    METHODS invalid_dates FOR TESTING.
+    METHODS missing_role FOR TESTING.
+    METHODS client_zero FOR TESTING.
+ENDCLASS.
+
+CLASS ltc_assignments IMPLEMENTATION.
+  METHOD role_global.
+    DATA(lo_demo) = NEW lcl_demo( ).
+    DATA(lt_rows) = lcl_assignments=>find(
+      it_roles = lo_demo->lif_inventory~list_roles( )
+      it_assignments = lo_demo->lif_inventory~list_assignments( )
+      iv_as_of = '20260101' iv_role = 'DEMO_READER' ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_rows ) exp = 4 ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 3 ]-validity exp = 'EXPIRED' ).
+  ENDMETHOD.
+
+  METHOD scope_isolation.
+    DATA(lo_demo) = NEW lcl_demo( ).
+    DATA(lt_rows) = lcl_assignments=>find(
+      it_roles = lo_demo->lif_inventory~list_roles( )
+      it_assignments = lo_demo->lif_inventory~list_assignments( )
+      iv_as_of = '20260101' iv_role = 'DEMO_READER'
+      iv_system = 'QAS' iv_client = '100' ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_rows ) exp = 1 ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-system_id exp = 'QAS' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-client_id exp = '100' ).
+  ENDMETHOD.
+
+  METHOD user_and_role.
+    DATA(lo_demo) = NEW lcl_demo( ).
+    DATA(lt_rows) = lcl_assignments=>find(
+      it_roles = lo_demo->lif_inventory~list_roles( )
+      it_assignments = lo_demo->lif_inventory~list_assignments( )
+      iv_as_of = '20260101' iv_user = 'DEMO_USER02' iv_role = 'DEMO_READER' ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_rows ) exp = 1 ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-origin exp = 'COMPOSITE' ).
+    cl_abap_unit_assert=>assert_initial( lcl_assignments=>find(
+      it_roles = lo_demo->lif_inventory~list_roles( )
+      it_assignments = lo_demo->lif_inventory~list_assignments( )
+      iv_as_of = '20260101' iv_user = 'DEMO_USER' ) ).
+  ENDMETHOD.
+
+  METHOD origins_preserved.
+    DATA(lt_rows) = lcl_assignments=>find(
+      it_roles = VALUE #( )
+      it_assignments = VALUE #(
+        ( system_id = 'DEV' client_id = '100' user_name = 'DEMO_USER01'
+          role_name = 'DEMO_READER' valid_from = '20250101' valid_to = '99991231' origin = 'DIRECT' )
+        ( system_id = 'DEV' client_id = '100' user_name = 'DEMO_USER01'
+          role_name = 'DEMO_READER' valid_from = '20250101' valid_to = '99991231' origin = 'COMPOSITE' ) )
+      iv_as_of = '20260101' ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_rows ) exp = 2 ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-origin exp = 'COMPOSITE' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 2 ]-origin exp = 'DIRECT' ).
+  ENDMETHOD.
+
+  METHOD inclusive_dates.
+    DATA(lt_assignments) = VALUE ty_assignments(
+      ( valid_from = '20260101' valid_to = '20260131' ) ).
+    DATA(lt_rows) = lcl_assignments=>find(
+      it_roles = VALUE #( ) it_assignments = lt_assignments iv_as_of = '20260101' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-validity exp = 'ACTIVE' ).
+    lt_rows = lcl_assignments=>find(
+      it_roles = VALUE #( ) it_assignments = lt_assignments iv_as_of = '20260131' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-validity exp = 'ACTIVE' ).
+    lt_rows = lcl_assignments=>find(
+      it_roles = VALUE #( ) it_assignments = lt_assignments iv_as_of = '20251231' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-validity exp = 'FUTURE' ).
+    lt_rows = lcl_assignments=>find(
+      it_roles = VALUE #( ) it_assignments = lt_assignments iv_as_of = '20260201' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-validity exp = 'EXPIRED' ).
+  ENDMETHOD.
+
+  METHOD invalid_dates.
+    cl_abap_unit_assert=>assert_equals( act = lcl_assignments=>valid_date( '20240229' ) exp = abap_true ).
+    cl_abap_unit_assert=>assert_equals( act = lcl_assignments=>valid_date( '19000229' ) exp = abap_false ).
+    cl_abap_unit_assert=>assert_equals( act = lcl_assignments=>valid_date( '20260431' ) exp = abap_false ).
+    cl_abap_unit_assert=>assert_equals( act = lcl_assignments=>valid_date( '00000000' ) exp = abap_false ).
+    DATA(lt_assignments) = VALUE ty_assignments(
+      ( valid_from = '20260201' valid_to = '20260101' ) ).
+    DATA(lt_rows) = lcl_assignments=>find(
+      it_roles = VALUE #( ) it_assignments = lt_assignments iv_as_of = '20260101' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-validity exp = 'INVALID' ).
+    lt_rows = lcl_assignments=>find(
+      it_roles = VALUE #( ) it_assignments = lt_assignments iv_as_of = '00000000' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-validity exp = 'BAD_KEY_DATE' ).
+  ENDMETHOD.
+
+  METHOD missing_role.
+    DATA(lt_rows) = lcl_assignments=>find(
+      it_roles = VALUE #( ( system_id = 'QAS' client_id = '100' role_name = 'DEMO_READER' )
+                          ( system_id = 'DEV' client_id = '200' role_name = 'DEMO_READER' ) )
+      it_assignments = VALUE #( ( system_id = 'DEV' client_id = '100' role_name = 'DEMO_READER'
+                                  valid_from = '20250101' valid_to = '99991231' ) )
+      iv_as_of = '20260101' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-role_status exp = 'MISSING' ).
+  ENDMETHOD.
+
+  METHOD client_zero.
+    DATA(lt_rows) = lcl_assignments=>find(
+      it_roles = VALUE #( )
+      it_assignments = VALUE #( ( system_id = 'DEV' client_id = '000' role_name = 'DEMO_READER' )
+                                ( system_id = 'DEV' client_id = '100' role_name = 'DEMO_READER' ) )
+      iv_as_of = '20260101' iv_system = 'DEV' iv_client = '000' ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_rows ) exp = 1 ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-client_id exp = '000' ).
+  ENDMETHOD.
+ENDCLASS.
+
 PARAMETERS: p_sys TYPE c LENGTH 3,
             p_clnt TYPE c LENGTH 3,
             p_role TYPE c LENGTH 30.
 PARAMETERS: p_list RADIOBUTTON GROUP md DEFAULT 'X',
             p_usage RADIOBUTTON GROUP md,
-            p_memb RADIOBUTTON GROUP md.
+            p_memb RADIOBUTTON GROUP md,
+            p_assign RADIOBUTTON GROUP md.
+PARAMETERS: p_user TYPE ty_assignment-user_name,
+            p_date TYPE d DEFAULT sy-datum.
 
 START-OF-SELECTION.
   DATA(lo_search) = NEW lcl_search( NEW lcl_demo( ) ).
+  IF p_assign = abap_true.
+    IF p_role IS INITIAL AND p_user IS INITIAL.
+      MESSAGE 'Enter an exact role or user name for assignment analysis' TYPE 'E'.
+    ENDIF.
+    IF lcl_assignments=>valid_date( p_date ) = abap_false.
+      MESSAGE 'Enter a valid reference date' TYPE 'E'.
+    ENDIF.
+    IF ( p_sys IS INITIAL AND p_clnt IS NOT INITIAL )
+       OR ( p_sys IS NOT INITIAL AND p_clnt IS INITIAL ).
+      MESSAGE 'Enter both system and client or leave both empty' TYPE 'E'.
+    ENDIF.
+    DATA(lo_assignment_demo) = NEW lcl_demo( ).
+    DATA(lt_assignment_roles) = lo_assignment_demo->lif_inventory~list_roles( ).
+    DATA(lt_assignments) = lo_assignment_demo->lif_inventory~list_assignments( ).
+    DATA lt_assignment_rows TYPE lcl_assignments=>ty_rows.
+    DATA lv_assignment_scope TYPE string.
+    IF p_sys IS INITIAL.
+      lv_assignment_scope = 'all demo scopes'.
+      lt_assignment_rows = lcl_assignments=>find(
+        it_roles = lt_assignment_roles it_assignments = lt_assignments
+        iv_as_of = p_date iv_user = p_user iv_role = p_role ).
+    ELSE.
+      IF strlen( p_clnt ) <> 3 OR p_clnt CN '0123456789'.
+        MESSAGE 'Enter a three-digit client' TYPE 'E'.
+      ENDIF.
+      DATA lv_assignment_client TYPE ty_role-client_id.
+      lv_assignment_client = p_clnt.
+      READ TABLE lt_assignment_roles TRANSPORTING NO FIELDS
+        WITH KEY system_id = p_sys client_id = lv_assignment_client.
+      IF sy-subrc <> 0.
+        MESSAGE 'Unknown system/client in synthetic inventory' TYPE 'E'.
+      ENDIF.
+      lv_assignment_scope = |{ p_sys }/{ p_clnt }|.
+      lt_assignment_rows = lcl_assignments=>find(
+        it_roles = lt_assignment_roles it_assignments = lt_assignments
+        iv_as_of = p_date iv_user = p_user iv_role = p_role
+        iv_system = p_sys iv_client = lv_assignment_client ).
+    ENDIF.
+    IF lt_assignment_rows IS INITIAL.
+      MESSAGE 'No matching demo assignment records' TYPE 'S'.
+    ENDIF.
+    TRY.
+        cl_salv_table=>factory( IMPORTING r_salv_table = DATA(lo_assign_alv)
+                                CHANGING t_table = lt_assignment_rows ).
+        DATA(lv_assign_title) = CONV lvc_title( |Demo assignments: { lv_assignment_scope } @ { p_date DATE = ISO }| ).
+        lo_assign_alv->get_display_settings( )->set_list_header( lv_assign_title ).
+        lo_assign_alv->get_functions( )->set_all( abap_true ).
+        lo_assign_alv->get_columns( )->set_optimize( abap_true ).
+        lo_assign_alv->display( ).
+      CATCH cx_salv_msg INTO DATA(lx_assign_error).
+        MESSAGE lx_assign_error->get_text( ) TYPE 'E'.
+    ENDTRY.
+    RETURN.
+  ENDIF.
+  IF p_user IS NOT INITIAL.
+    MESSAGE 'User filter is available only in assignment mode' TYPE 'E'.
+  ENDIF.
   IF p_usage = abap_true OR p_memb = abap_true.
     IF p_role IS INITIAL.
       MESSAGE 'Enter an exact role name for membership analysis' TYPE 'E'.

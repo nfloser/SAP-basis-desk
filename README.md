@@ -13,3 +13,7 @@ See [architecture](docs/architecture.md) and [roadmap](docs/roadmap.md).
 ## Membership analysis (synthetic)
 
 Select P_USAGE for reverse lookup or P_MEMB for composite members; enter an exact P_ROLE. Leave both P_SYS and P_CLNT blank for a global query or specify both for a single scope. DEMO_READER has one parent each in DEV/100 and QAS/100; DEV/200 has none. P_LIST preserves the inventory display. Status columns flag missing endpoints and wrong role kinds. This does not read AGR_AGRS or any live SAP data. Native activation and ABAP Unit execution remain pending.
+
+## User assignments (synthetic)
+
+Select P_ASSIGN and specify P_ROLE, P_USER or both. Leave both P_SYS and P_CLNT blank for a global lookup, or enter an explicit pair. P_DATE defaults to the current date and classifies records as ACTIVE, EXPIRED, FUTURE or INVALID; the original dates and recorded origin remain visible. At 2026-01-01 DEMO_READER has four assignment records globally (one expired). These are synthetic assignment records, not effective authorizations. Export via SALV. No user or role changes are performed.
