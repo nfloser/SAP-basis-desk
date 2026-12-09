@@ -8,8 +8,18 @@ TYPES: BEGIN OF ty_role,
        END OF ty_role,
        ty_roles TYPE STANDARD TABLE OF ty_role WITH EMPTY KEY.
 
+TYPES: BEGIN OF ty_membership,
+         system_id TYPE ty_role-system_id,
+         client_id TYPE ty_role-client_id,
+         composite_name TYPE ty_role-role_name,
+         member_name TYPE ty_role-role_name,
+       END OF ty_membership,
+       ty_memberships TYPE SORTED TABLE OF ty_membership
+         WITH UNIQUE KEY system_id client_id composite_name member_name.
+
 INTERFACE lif_inventory.
   METHODS list_roles RETURNING VALUE(rt_roles) TYPE ty_roles.
+  METHODS list_memberships RETURNING VALUE(rt_links) TYPE ty_memberships.
 ENDINTERFACE.
 
 CLASS lcl_demo DEFINITION FINAL.
@@ -34,7 +44,13 @@ CLASS lcl_demo IMPLEMENTATION.
       ( system_id = 'DEV' client_id = '100' role_name = 'DEMO_READER' role_kind = 'SINGLE' )
       ( system_id = 'DEV' client_id = '200' role_name = 'DEMO_READER' role_kind = 'SINGLE' )
       ( system_id = 'DEV' client_id = '100' role_name = 'DEMO_TEAM' role_kind = 'COMPOSITE' )
-      ( system_id = 'QAS' client_id = '100' role_name = 'DEMO_READER' role_kind = 'SINGLE' ) ).
+      ( system_id = 'QAS' client_id = '100' role_name = 'DEMO_READER' role_kind = 'SINGLE' )
+      ( system_id = 'QAS' client_id = '100' role_name = 'DEMO_REVIEW' role_kind = 'COMPOSITE' ) ).
+  ENDMETHOD.
+  METHOD lif_inventory~list_memberships.
+    rt_links = VALUE #(
+      ( system_id = 'DEV' client_id = '100' composite_name = 'DEMO_TEAM' member_name = 'DEMO_READER' )
+      ( system_id = 'QAS' client_id = '100' composite_name = 'DEMO_REVIEW' member_name = 'DEMO_READER' ) ).
   ENDMETHOD.
 ENDCLASS.
 
@@ -87,16 +103,222 @@ CLASS ltc_search IMPLEMENTATION.
   ENDMETHOD.
   METHOD all_roles.
     DATA(lo_search) = NEW lcl_search( NEW lcl_demo( ) ).
-    cl_abap_unit_assert=>assert_equals( act = lines( lo_search->find( ) ) exp = 4 ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lo_search->find( ) ) exp = 5 ).
+  ENDMETHOD.
+ENDCLASS.
+
+CLASS lcl_memberships DEFINITION FINAL.
+  PUBLIC SECTION.
+    TYPES: BEGIN OF ty_row,
+             system_id TYPE ty_role-system_id,
+             client_id TYPE ty_role-client_id,
+             composite_name TYPE ty_role-role_name,
+             member_name TYPE ty_role-role_name,
+             parent_status TYPE c LENGTH 12,
+             member_status TYPE c LENGTH 12,
+           END OF ty_row,
+           ty_rows TYPE STANDARD TABLE OF ty_row WITH EMPTY KEY.
+    CLASS-METHODS find IMPORTING it_roles TYPE ty_roles
+                                 it_links TYPE ty_memberships
+                                 iv_role TYPE ty_role-role_name
+                                 iv_reverse TYPE abap_bool
+                                 iv_system TYPE ty_role-system_id OPTIONAL
+                                 iv_client TYPE ty_role-client_id OPTIONAL
+                       RETURNING VALUE(rt_rows) TYPE ty_rows.
+ENDCLASS.
+
+CLASS lcl_memberships IMPLEMENTATION.
+  METHOD find.
+    IF iv_role IS INITIAL.
+      RETURN.
+    ENDIF.
+    LOOP AT it_links INTO DATA(ls_link).
+      IF iv_system IS NOT INITIAL AND ls_link-system_id <> iv_system.
+        CONTINUE.
+      ENDIF.
+      IF iv_client IS SUPPLIED AND ls_link-client_id <> iv_client.
+        CONTINUE.
+      ENDIF.
+      IF iv_reverse = abap_true.
+        IF ls_link-member_name <> iv_role.
+          CONTINUE.
+        ENDIF.
+      ELSEIF ls_link-composite_name <> iv_role.
+        CONTINUE.
+      ENDIF.
+
+      DATA(ls_row) = CORRESPONDING ty_row( ls_link ).
+      READ TABLE it_roles INTO DATA(ls_parent) WITH KEY
+        system_id = ls_link-system_id client_id = ls_link-client_id
+        role_name = ls_link-composite_name.
+      IF sy-subrc <> 0.
+        ls_row-parent_status = 'MISSING'.
+      ELSEIF ls_parent-role_kind <> 'COMPOSITE'.
+        ls_row-parent_status = 'WRONG_KIND'.
+      ELSE.
+        ls_row-parent_status = 'OK'.
+      ENDIF.
+      READ TABLE it_roles INTO DATA(ls_member) WITH KEY
+        system_id = ls_link-system_id client_id = ls_link-client_id
+        role_name = ls_link-member_name.
+      IF sy-subrc <> 0.
+        ls_row-member_status = 'MISSING'.
+      ELSEIF ls_member-role_kind <> 'SINGLE'.
+        ls_row-member_status = 'WRONG_KIND'.
+      ELSE.
+        ls_row-member_status = 'OK'.
+      ENDIF.
+      APPEND ls_row TO rt_rows.
+    ENDLOOP.
+  ENDMETHOD.
+ENDCLASS.
+
+CLASS ltc_memberships DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
+  PRIVATE SECTION.
+    METHODS reverse_global FOR TESTING.
+    METHODS scope_isolation FOR TESTING.
+    METHODS forward_members FOR TESTING.
+    METHODS exact_no_match FOR TESTING.
+    METHODS dangling_references FOR TESTING.
+    METHODS incorrect_kinds FOR TESTING.
+    METHODS explicit_client_zero FOR TESTING.
+ENDCLASS.
+
+CLASS ltc_memberships IMPLEMENTATION.
+  METHOD reverse_global.
+    DATA(lo_demo) = NEW lcl_demo( ).
+    DATA(lt_rows) = lcl_memberships=>find(
+      it_roles = lo_demo->lif_inventory~list_roles( )
+      it_links = lo_demo->lif_inventory~list_memberships( )
+      iv_role = 'DEMO_READER' iv_reverse = abap_true ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_rows ) exp = 2 ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-system_id exp = 'DEV' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 2 ]-system_id exp = 'QAS' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-parent_status exp = 'OK' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-member_status exp = 'OK' ).
+  ENDMETHOD.
+  METHOD scope_isolation.
+    DATA(lo_demo) = NEW lcl_demo( ).
+    DATA(lt_rows) = lcl_memberships=>find(
+      it_roles = lo_demo->lif_inventory~list_roles( )
+      it_links = lo_demo->lif_inventory~list_memberships( )
+      iv_role = 'DEMO_READER' iv_reverse = abap_true
+      iv_system = 'QAS' iv_client = '100' ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_rows ) exp = 1 ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-composite_name exp = 'DEMO_REVIEW' ).
+    cl_abap_unit_assert=>assert_initial( lcl_memberships=>find(
+      it_roles = lo_demo->lif_inventory~list_roles( )
+      it_links = lo_demo->lif_inventory~list_memberships( )
+      iv_role = 'DEMO_READER' iv_reverse = abap_true
+      iv_system = 'DEV' iv_client = '200' ) ).
+  ENDMETHOD.
+  METHOD forward_members.
+    DATA(lo_demo) = NEW lcl_demo( ).
+    DATA(lt_rows) = lcl_memberships=>find(
+      it_roles = lo_demo->lif_inventory~list_roles( )
+      it_links = lo_demo->lif_inventory~list_memberships( )
+      iv_role = 'DEMO_TEAM' iv_reverse = abap_false ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_rows ) exp = 1 ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-member_name exp = 'DEMO_READER' ).
+  ENDMETHOD.
+  METHOD exact_no_match.
+    DATA(lo_demo) = NEW lcl_demo( ).
+    cl_abap_unit_assert=>assert_initial( lcl_memberships=>find(
+      it_roles = lo_demo->lif_inventory~list_roles( )
+      it_links = lo_demo->lif_inventory~list_memberships( )
+      iv_role = 'DEMO_READ' iv_reverse = abap_true ) ).
+    cl_abap_unit_assert=>assert_initial( lcl_memberships=>find(
+      it_roles = lo_demo->lif_inventory~list_roles( )
+      it_links = VALUE #( ) iv_role = 'DEMO_READER' iv_reverse = abap_true ) ).
+  ENDMETHOD.
+  METHOD dangling_references.
+    DATA(lt_rows) = lcl_memberships=>find(
+      it_roles = VALUE #( ( system_id = 'QAS' client_id = '100'
+                            role_name = 'DEMO_TEAM' role_kind = 'COMPOSITE' )
+                          ( system_id = 'DEV' client_id = '200'
+                            role_name = 'DEMO_READER' role_kind = 'SINGLE' ) )
+      it_links = VALUE #( ( system_id = 'DEV' client_id = '100'
+                            composite_name = 'DEMO_TEAM' member_name = 'DEMO_READER' ) )
+      iv_role = 'DEMO_READER' iv_reverse = abap_true ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_rows ) exp = 1 ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-parent_status exp = 'MISSING' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-member_status exp = 'MISSING' ).
+  ENDMETHOD.
+  METHOD incorrect_kinds.
+    DATA(lt_rows) = lcl_memberships=>find(
+      it_roles = VALUE #( ( system_id = 'DEV' client_id = '100'
+                            role_name = 'DEMO_TEAM' role_kind = 'SINGLE' )
+                          ( system_id = 'DEV' client_id = '100'
+                            role_name = 'DEMO_READER' role_kind = 'COMPOSITE' ) )
+      it_links = VALUE #( ( system_id = 'DEV' client_id = '100'
+                            composite_name = 'DEMO_TEAM' member_name = 'DEMO_READER' ) )
+      iv_role = 'DEMO_TEAM' iv_reverse = abap_false ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-parent_status exp = 'WRONG_KIND' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-member_status exp = 'WRONG_KIND' ).
+  ENDMETHOD.
+  METHOD explicit_client_zero.
+    DATA(lt_rows) = lcl_memberships=>find(
+      it_roles = VALUE #( )
+      it_links = VALUE #( ( system_id = 'DEV' client_id = '000'
+                            composite_name = 'DEMO_TEAM' member_name = 'DEMO_READER' )
+                          ( system_id = 'DEV' client_id = '100'
+                            composite_name = 'DEMO_TEAM' member_name = 'DEMO_READER' ) )
+      iv_role = 'DEMO_READER' iv_reverse = abap_true iv_system = 'DEV' iv_client = '000' ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_rows ) exp = 1 ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-client_id exp = '000' ).
   ENDMETHOD.
 ENDCLASS.
 
 PARAMETERS: p_sys TYPE c LENGTH 3,
             p_clnt TYPE c LENGTH 3,
             p_role TYPE c LENGTH 30.
+PARAMETERS: p_list RADIOBUTTON GROUP md DEFAULT 'X',
+            p_usage RADIOBUTTON GROUP md,
+            p_memb RADIOBUTTON GROUP md.
 
 START-OF-SELECTION.
   DATA(lo_search) = NEW lcl_search( NEW lcl_demo( ) ).
+  IF p_usage = abap_true OR p_memb = abap_true.
+    IF p_role IS INITIAL.
+      MESSAGE 'Enter an exact role name for membership analysis' TYPE 'E'.
+    ENDIF.
+    IF ( p_sys IS INITIAL AND p_clnt IS NOT INITIAL )
+       OR ( p_sys IS NOT INITIAL AND p_clnt IS INITIAL ).
+      MESSAGE 'Enter both system and client or leave both empty' TYPE 'E'.
+    ENDIF.
+    DATA(lo_demo) = NEW lcl_demo( ).
+    DATA(lt_inventory) = lo_demo->lif_inventory~list_roles( ).
+    DATA(lt_links) = lo_demo->lif_inventory~list_memberships( ).
+    DATA lt_members TYPE lcl_memberships=>ty_rows.
+    IF p_sys IS INITIAL.
+      lt_members = lcl_memberships=>find(
+        it_roles = lt_inventory it_links = lt_links iv_role = p_role iv_reverse = p_usage ).
+    ELSE.
+      IF strlen( p_clnt ) <> 3 OR p_clnt CN '0123456789'.
+        MESSAGE 'Enter a three-digit client' TYPE 'E'.
+      ENDIF.
+      DATA(lv_client) = CONV ty_role-client_id( p_clnt ).
+      READ TABLE lt_inventory TRANSPORTING NO FIELDS
+        WITH KEY system_id = p_sys client_id = lv_client.
+      IF sy-subrc <> 0.
+        MESSAGE 'Unknown system/client in synthetic inventory' TYPE 'E'.
+      ENDIF.
+      lt_members = lcl_memberships=>find(
+        it_roles = lt_inventory it_links = lt_links iv_role = p_role iv_reverse = p_usage
+        iv_system = p_sys iv_client = lv_client ).
+    ENDIF.
+    TRY.
+        cl_salv_table=>factory( IMPORTING r_salv_table = DATA(lo_members_alv)
+                                CHANGING t_table = lt_members ).
+        lo_members_alv->get_display_settings( )->set_list_header( 'BasisDesk - demo memberships' ).
+        lo_members_alv->get_functions( )->set_all( abap_true ).
+        lo_members_alv->get_columns( )->set_optimize( abap_true ).
+        lo_members_alv->display( ).
+      CATCH cx_salv_msg INTO DATA(lx_members_error).
+        MESSAGE lx_members_error->get_text( ) TYPE 'E'.
+    ENDTRY.
+    RETURN.
+  ENDIF.
   DATA lt_result TYPE ty_roles.
   IF p_clnt IS INITIAL.
     lt_result = lo_search->find( iv_system = p_sys iv_role = p_role ).

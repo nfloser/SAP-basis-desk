@@ -9,3 +9,7 @@ The initial report `ZBD_EXPLORER` provides a native SALV inventory with optional
 Use abapGit to import into a dedicated Z package, or create executable report ZBD_EXPLORER in SE38 and copy the source. Activate, run in SE38 and leave filters blank to see synthetic inventory. Run ABAP Unit in the development environment. The serialized objects and runtime behavior have not yet been verified in an SAP system. No transaction code is delivered yet.
 
 See [architecture](docs/architecture.md) and [roadmap](docs/roadmap.md).
+
+## Membership analysis (synthetic)
+
+Select P_USAGE for reverse lookup or P_MEMB for composite members; enter an exact P_ROLE. Leave both P_SYS and P_CLNT blank for a global query or specify both for a single scope. DEMO_READER has one parent each in DEV/100 and QAS/100; DEV/200 has none. P_LIST preserves the inventory display. Status columns flag missing endpoints and wrong role kinds. This does not read AGR_AGRS or any live SAP data. Native activation and ABAP Unit execution remain pending.

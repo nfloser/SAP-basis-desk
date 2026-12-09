@@ -5,3 +5,9 @@ BasisDesk is a native SAP GUI workspace, not a new SAP client. A provider suppli
 ## First slice
 
 Executable report ZBD_EXPLORER with local interface and demo provider, exact role lookup and optional system/client filters. Native SALV table is the first UI; tree navigation and drag-and-drop are later work. ABAP 7.40 SP08 or newer is a provisional target, subject to runtime verification. No external runtime required for the SAP report.
+
+## Composite membership analysis
+
+The provider exposes synthetic membership links keyed by system, client, composite and member. The exact-name reverse lookup shows every parent composite; forward lookup shows direct members. The UI accepts either an explicit system/client pair or neither for global search. Each endpoint is resolved strictly within its own scope; missing references and incorrect role kinds are visible rather than silently discarded. No recursive expansion, user assignments, live data or mutations are included. Empty results mean no matching demo links, not proof of role existence or of live authorization.
+
+Sandbox acceptance: run the report in P_USAGE mode for DEMO_READER globally (DEV/100 and QAS/100), then in QAS/100 (only DEMO_REVIEW) and DEV/200 (empty). In P_MEMB mode query DEMO_TEAM (DEMO_READER). Verify unknown scope rejection, partial scope rejection, export with system/client columns, and execute all ABAP Unit tests. Reconcile selection-screen modes and demo fixtures with sibling tree/comparison branches before integration.
