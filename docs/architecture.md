@@ -17,3 +17,9 @@ Sandbox acceptance: run the report in P_USAGE mode for DEMO_READER globally (DEV
 Synthetic assignment records use system/client/user/role/validity interval/origin as identity. The recorded origin (DIRECT or COMPOSITE) is not inferred from memberships and does not establish a specific parent composite or effective authorization. Lookup is exact and supports user, role or their intersection. The key date is explicit; interval endpoints are inclusive. Gregorian calendar validation and reversed intervals yield invalid status; expired and future assignments remain visible. Missing role references are evaluated only in the same scope. No user creation, assignment changes, profile evaluation or live queries.
 
 Sandbox acceptance: run P_ASSIGN with P_ROLE=DEMO_READER, P_DATE=20260101, scope blank (four rows, one expired and one composite-origin). Restrict to QAS/100 (one row); then query P_USER=DEMO_USER02 and P_ROLE blank (two rows globally). Verify exact user/role intersection, invalid key date, partial and unknown scopes, export, return to other modes, and ABAP Unit. Integrate with sibling UI branches before the first release.
+
+## Integrated demo
+
+One executable report provides mutually exclusive inventory, native tree, composite membership, reverse where-used, comparison and user assignment modes. The tree is optional and reuses the filtered inventory; if creation fails or the report runs in background, use the flat SALV path. Scope identity always includes system and client. Comparison has a separate right-hand scope. The combined fixture adds QAS/100 DEMO_REVIEW; existing tests are reconciled to that inventory. All other fixture data remains synthetic.
+
+Deployment is SE38 copy/paste first. See [environment and sandbox acceptance](environment.md). No transaction registration, package installation, live RFC or privileged setup is required to exercise the report if the approved development environment supports the used standard classes.

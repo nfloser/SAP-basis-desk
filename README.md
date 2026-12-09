@@ -17,3 +17,7 @@ Select P_USAGE for reverse lookup or P_MEMB for composite members; enter an exac
 ## User assignments (synthetic)
 
 Select P_ASSIGN and specify P_ROLE, P_USER or both. Leave both P_SYS and P_CLNT blank for a global lookup, or enter an explicit pair. P_DATE defaults to the current date and classifies records as ACTIVE, EXPIRED, FUTURE or INVALID; the original dates and recorded origin remain visible. At 2026-01-01 DEMO_READER has four assignment records globally (one expired). These are synthetic assignment records, not effective authorizations. Export via SALV. No user or role changes are performed.
+
+## Integrated candidate
+
+The default P_LIST mode is flat SALV. P_TREE is optional native tree navigation, P_CMP compares two scopes (P_RSYS/P_RCLNT), P_USAGE and P_MEMB show membership, and P_ASSIGN shows user assignments. Only one mode is active at a time. Clear unused comparison/user fields when switching modes. No abapGit installation is necessary: the complete report can be pasted into SE38 in an approved development environment. See [environment and sandbox acceptance](docs/environment.md). Actual SAP release, permissions and GUI compatibility are not yet confirmed.
