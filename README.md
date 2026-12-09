@@ -4,7 +4,7 @@ Native ABAP administration workspace for SAP landscapes.
 
 **Development preview — synthetic data only.** The default branch contains the integrated demo source, not a released or SAP-runtime-validated product. No live SAP data is accessed and no changes are executed. Repository CI checks metadata and parses ABAP; it does not run ABAP Unit or activate the report. Sandbox verification is tracked in [#7](https://github.com/nfloser/SAP-basis-desk/issues/7).
 
-The executable report `ZBD_EXPLORER` is the thin selection/dispatch entry point for 19 global ABAP classes and three interfaces. Separate inventory, migration and transport UI controllers receive the provider interface; a shared SALV class handles flat displays. It makes no RFC calls and changes no SAP data. See [modular architecture and object installation order](docs/modular-architecture.md).
+The executable report `ZBD_EXPLORER` is the thin selection/dispatch entry point for 20 global ABAP classes and three interfaces. Separate inventory, migration and transport UI controllers receive the provider interface; a shared SALV class handles flat displays. It makes no RFC calls and changes no SAP data. See [modular architecture and object installation order](docs/modular-architecture.md).
 
 ## Try in an approved sandbox
 
@@ -49,3 +49,7 @@ Explicit system/client/role queries distinguish missing roles from unavailable s
 ## Role detail workspace
 
 P_TREE supports role leaves, native read-only context menu and a scoped detail pane with membership/assignment records. See [role detail workspace](docs/role-detail-workspace.md). SAP GUI runtime acceptance is still required; P_LIST and portable demo remain available.
+
+## Open-role workspace
+
+P_TREE offers a session-local toolbar role switcher (up to five) and combined inspection of exactly two open roles. See [open role workspace](docs/open-role-workspace.md). No native tabstrip or automatic difference calculation yet.
