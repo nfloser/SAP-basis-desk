@@ -91,8 +91,11 @@ START-OF-SELECTION.
         io_provider = lo_provider io_reader = lo_reader is_options = ls_options ).
 * BEGIN OPTIONAL TREE
       IF p_tree = abap_true AND sy-batch = abap_false.
+        IF zcl_bd_assignments=>valid_date( p_date ) = abap_false.
+          MESSAGE 'Enter a valid reference date for role details' TYPE 'E'.
+        ENDIF.
         go_explorer = NEW zcl_bd_gui_explorer( ).
-        IF go_explorer->show( lt_result ) = abap_true.
+        IF go_explorer->show( it_roles = lt_result io_provider = lo_provider iv_date = p_date ) = abap_true.
           WRITE 'BasisDesk - synthetic demo only'.
           RETURN.
         ENDIF.

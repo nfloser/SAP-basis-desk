@@ -18,7 +18,7 @@ The exact SAP_BASIS support package, frontend version, availability of individua
 6. Execute P_ASSIGN for DEMO_READER at 2026-01-01 (four records, one expired, one composite origin). Query DEMO_USER02 (two). Clear user filter before leaving assignment mode. Verify scope and date validation.
 7. Run ABAP Unit using the development environment's supported menu. Record actual results. Run GUI smoke scenarios and export without real data. Only then consider a permanent transaction through the responsible developers.
 
-The portable source is generated from the canonical global repository objects and report, omitting only the optional tree classes, its event lifecycle and its four tree tests. All other features and tests are retained. The developer-side Python exporter and GitHub CI are not SAP runtime requirements. Use the already generated file without installing anything. If the portable report itself does not activate, record the exact syntax or authorization error rather than assuming compatibility.
+The portable source is generated from the canonical global repository objects and report, omitting only the optional tree classes, its event lifecycle and its tree and role-detail tests. All other features and tests are retained. The developer-side Python exporter and GitHub CI are not SAP runtime requirements. Use the already generated file without installing anything. If the portable report itself does not activate, record the exact syntax or authorization error rather than assuming compatibility.
 
 8. Test P_PLAN in both variants using the [migration preview scenarios](migration-preview.md). Clear P_NEW before switching back to other modes. No additional authorization or SAP configuration is needed beyond the existing report sandbox prerequisites.
 
@@ -27,3 +27,5 @@ The portable source is generated from the canonical global repository objects an
 10. Test P_BATCH using the standard multiple-selection dialog and [batch preview](batch-preview.md). No additional SAP configuration is required beyond report sandbox prerequisites.
 
 11. Test P_CTS, P_CTOBJ and P_CTCHK using [transport explorer](transport-explorer.md); no extra configuration or transactions are required for synthetic data.
+
+12. Test the optional native [role detail workspace](role-detail-workspace.md), including exact scoped role selection, right-click menu, stale-detail clearing, resizing and Back/re-entry. The portable report does not include these GUI features.
