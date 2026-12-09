@@ -23,7 +23,7 @@ The following order covers production-source dependencies. Test includes can ref
 17. `ZCL_BD_UI_INVENTORY` — Inventory presentation controller. [Source](../src/zcl_bd_ui_inventory.clas.abap)
 18. `ZCL_BD_UI_MIGRATION` — Migration presentation controller. [Source](../src/zcl_bd_ui_migration.clas.abap)
 19. `ZCL_BD_UI_TRANSPORT` — Transport presentation controller. [Source](../src/zcl_bd_ui_transport.clas.abap)
-20. `ZCL_BD_LANDSCAPE` — GUI tree node identity. [Source](../src/zcl_bd_landscape.clas.abap)
+20. `ZCL_BD_LANDSCAPE` — Pure tree node identity and scope. [Source](../src/zcl_bd_landscape.clas.abap)
 21. `ZCL_BD_ROLE_DETAIL` — Scoped role details. [Source](../src/zcl_bd_role_detail.clas.abap)
 22. `ZCL_BD_ROLE_WORKSPACE` — Open role session state. [Source](../src/zcl_bd_role_workspace.clas.abap)
 23. `ZCL_BD_DETAIL_COMPARE` — Stored detail difference analysis. [Source](../src/zcl_bd_detail_compare.clas.abap)

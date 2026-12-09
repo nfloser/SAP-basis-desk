@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # This is an explicit platform exclusion, not a failing-test skip.
 # Every remaining class has a native ABAP Unit include and is copied unchanged.
 NATIVE_ONLY = {
-    "zcl_bd_landscape", "zcl_bd_gui_explorer", "zcl_bd_gui_basket",
+    "zcl_bd_gui_explorer", "zcl_bd_gui_basket",
     "zcl_bd_gui_drag", "zcl_bd_drag_payload", "zcl_bd_alv",
     "zcl_bd_ui_inventory", "zcl_bd_ui_migration", "zcl_bd_ui_transport",
 }

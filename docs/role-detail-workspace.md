@@ -18,3 +18,5 @@ Native event contract: [SAP Help - Events of the Simple Tree](https://help.sap.c
 - Run ABAP Unit for landscape and role details. Parser CI is not runtime verification. Live adapters remain separate branches.
 
 A tab-like toolbar switcher and two-role inspection extend this workspace; see [open role workspace](open-role-workspace.md). Native tabstrips and drag-and-drop are not included. No transport execution, live SAP access or new dependencies outside standard classic GUI.
+
+The landscape model uses its own 12-character node keys and 30-character labels; only the native GUI layer maps these to MTREESNODE. Malformed role/scope identities or unsupported role kinds refuse the entire tree. Exact original role identities remain in the leaf map.

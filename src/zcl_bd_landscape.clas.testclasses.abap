@@ -8,6 +8,10 @@ CLASS ltc_landscape DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARML
     METHODS role_keys_stable FOR TESTING.
     METHODS duplicate_identity FOR TESTING.
     METHODS filtered_role_leaves FOR TESTING.
+    METHODS malformed_scope FOR TESTING.
+    METHODS malformed_role FOR TESTING.
+    METHODS unknown_kind FOR TESTING.
+    METHODS zero_client FOR TESTING.
 ENDCLASS.
 
 CLASS ltc_landscape IMPLEMENTATION.
@@ -48,7 +52,7 @@ CLASS ltc_landscape IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals( act = lines( lt_nodes ) exp = 11 ).
     cl_abap_unit_assert=>assert_equals( act = lines( lt_map ) exp = 5 ).
     LOOP AT lt_map INTO DATA(ls_map).
-      DATA(lv_parent) = CONV mtreesnode-node_key( |C:{ ls_map-role-system_id }/{ ls_map-role-client_id }| ).
+      DATA(lv_parent) = CONV zcl_bd_landscape=>ty_key( |C:{ ls_map-role-system_id }/{ ls_map-role-client_id }| ).
       cl_abap_unit_assert=>assert_equals(
         act = lt_nodes[ node_key = ls_map-node_key ]-relatkey exp = lv_parent ).
     ENDLOOP.
@@ -89,6 +93,46 @@ CLASS ltc_landscape IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals( act = lines( lt_nodes ) exp = 4 ).
   ENDMETHOD.
 
+  METHOD malformed_scope.
+    DATA lt_nodes TYPE zcl_bd_landscape=>ty_nodes.
+    DATA lt_map TYPE zcl_bd_landscape=>ty_role_nodes.
+    DATA lv_valid TYPE abap_bool.
+    zcl_bd_landscape=>role_nodes(
+      EXPORTING it_roles = VALUE #( ( system_id = 'D/V' client_id = '100'
+        role_name = 'DEMO_READER' role_kind = 'SINGLE' ) )
+      IMPORTING et_nodes = lt_nodes et_role_nodes = lt_map ev_valid = lv_valid ).
+    cl_abap_unit_assert=>assert_initial( lv_valid ).
+    cl_abap_unit_assert=>assert_initial( lt_nodes ).
+    cl_abap_unit_assert=>assert_initial( lt_map ).
+  ENDMETHOD.
+  METHOD malformed_role.
+    DATA lv_valid TYPE abap_bool.
+    zcl_bd_landscape=>role_nodes(
+      EXPORTING it_roles = VALUE #( ( system_id = 'DEV' client_id = '100'
+        role_name = 'DEMO*' role_kind = 'SINGLE' ) )
+      IMPORTING ev_valid = lv_valid ).
+    cl_abap_unit_assert=>assert_initial( lv_valid ).
+  ENDMETHOD.
+  METHOD unknown_kind.
+    DATA lv_valid TYPE abap_bool.
+    zcl_bd_landscape=>role_nodes(
+      EXPORTING it_roles = VALUE #( ( system_id = 'DEV' client_id = '100'
+        role_name = 'DEMO_READER' role_kind = 'UNKNOWN' ) )
+      IMPORTING ev_valid = lv_valid ).
+    cl_abap_unit_assert=>assert_initial( lv_valid ).
+  ENDMETHOD.
+  METHOD zero_client.
+    DATA lt_nodes TYPE zcl_bd_landscape=>ty_nodes.
+    DATA lt_map TYPE zcl_bd_landscape=>ty_role_nodes.
+    DATA lv_valid TYPE abap_bool.
+    zcl_bd_landscape=>role_nodes(
+      EXPORTING it_roles = VALUE #( ( system_id = 'DEV' client_id = '000'
+        role_name = 'DEMO_READER' role_kind = 'SINGLE' ) )
+      IMPORTING et_nodes = lt_nodes et_role_nodes = lt_map ev_valid = lv_valid ).
+    cl_abap_unit_assert=>assert_equals( act = lv_valid exp = abap_true ).
+    cl_abap_unit_assert=>assert_equals( act = lt_nodes[ 4 ]-relatkey exp = 'C:DEV/000' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_map[ 1 ]-role-client_id exp = '000' ).
+  ENDMETHOD.
   METHOD empty_inventory.
     DATA lt_empty TYPE zif_bd_types=>ty_roles.
     DATA(lt_nodes) = zcl_bd_landscape=>build( lt_empty ).
