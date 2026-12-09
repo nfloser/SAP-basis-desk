@@ -22,3 +22,5 @@ No SAP table, RFC or authorization function is called by this implementation. A 
 ## Sandbox checks
 
 P_LIST with DEV/100/DEMO_READER: one row. DEV/200/DEMO_TEAM: successful empty lookup. DEV/999/DEMO_READER: unavailable, no fallback. DEV/100/DEMO*: invalid. Clear system/client for a broader demo inventory search. Run ABAP Unit for the scoped service and demo adapter; all inputs are fictitious.
+
+The unconnected [remote routing boundary](remote-boundary.md) reuses the same response validator. It verifies an explicit route allowlist and server-reported peer identity with synthetic transport doubles. Real RFC remains gated by #8.

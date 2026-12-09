@@ -2,6 +2,10 @@ CLASS zcl_bd_scoped_read DEFINITION PUBLIC FINAL CREATE PUBLIC.
   PUBLIC SECTION.
     CLASS-METHODS valid_query IMPORTING is_query TYPE zif_bd_role_reader=>ty_query
                               RETURNING VALUE(rv_valid) TYPE abap_bool.
+    CLASS-METHODS validate_response
+      IMPORTING is_query TYPE zif_bd_role_reader=>ty_query
+                is_response TYPE zif_bd_role_reader=>ty_result
+      RETURNING VALUE(rs_result) TYPE zif_bd_role_reader=>ty_result.
     CLASS-METHODS read IMPORTING io_reader TYPE REF TO zif_bd_role_reader
                                  is_query TYPE zif_bd_role_reader=>ty_query
                        RETURNING VALUE(rs_result) TYPE zif_bd_role_reader=>ty_result.
@@ -37,15 +41,25 @@ CLASS zcl_bd_scoped_read IMPLEMENTATION.
       CATCH cx_root.
         RETURN.
     ENDTRY.
-    IF ls_response-query <> is_query.
+    rs_result = validate_response( is_query = is_query is_response = ls_response ).
+  ENDMETHOD.
+
+  METHOD validate_response.
+    rs_result-query = is_query.
+    rs_result-status = zif_bd_role_reader=>c_invalid.
+    IF valid_query( is_query ) = abap_false.
       RETURN.
     ENDIF.
-    CASE ls_response-status.
+    rs_result-status = zif_bd_role_reader=>c_error.
+    IF is_response-query <> is_query.
+      RETURN.
+    ENDIF.
+    CASE is_response-status.
       WHEN zif_bd_role_reader=>c_found.
-        IF lines( ls_response-roles ) <> 1.
+        IF lines( is_response-roles ) <> 1.
           RETURN.
         ENDIF.
-        READ TABLE ls_response-roles INDEX 1 INTO DATA(ls_role).
+        READ TABLE is_response-roles INDEX 1 INTO DATA(ls_role).
         IF ls_role-system_id <> is_query-system_id
            OR ls_role-client_id <> is_query-client_id
            OR ls_role-role_name <> is_query-role_name
@@ -55,12 +69,12 @@ CLASS zcl_bd_scoped_read IMPLEMENTATION.
       WHEN zif_bd_role_reader=>c_empty OR zif_bd_role_reader=>c_denied
         OR zif_bd_role_reader=>c_unavailable OR zif_bd_role_reader=>c_error
         OR zif_bd_role_reader=>c_invalid.
-        IF ls_response-roles IS NOT INITIAL.
+        IF is_response-roles IS NOT INITIAL.
           RETURN.
         ENDIF.
       WHEN OTHERS.
         RETURN.
     ENDCASE.
-    rs_result = ls_response.
+    rs_result = is_response.
   ENDMETHOD.
 ENDCLASS.

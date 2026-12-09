@@ -71,7 +71,11 @@ def main():
         if name not in optional:
             portable[name + ".tests"] = path.read_text(encoding="utf-8")
     verify_portable(portable, optional)
+    # The unconnected remote port/router must never be reached by the default UI.
+    remote = {"zif_bd_remote_transport", "zcl_bd_remote_router"}
     for name, source in sources.items():
+        if name not in remote and references(source) & remote:
+            raise ValueError(f"{name}: remote boundary wired into synthetic application")
         verify_demo_source(name, source)
     test_pattern = re.compile(r"\bMETHODS\s+\w+\s+FOR\s+TESTING\b", re.I)
     tests = sum(len(test_pattern.findall(p.read_text(encoding="utf-8")))
