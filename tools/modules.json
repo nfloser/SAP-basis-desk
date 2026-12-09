@@ -184,5 +184,11 @@
     "global": "zcl_bd_review_transition",
     "optional": true,
     "tests": true
+  },
+  {
+    "local": "lcl_execution_cursor",
+    "global": "zcl_bd_execution_cursor",
+    "optional": true,
+    "tests": true
   }
 ]

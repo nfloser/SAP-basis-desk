@@ -15,7 +15,7 @@ Canonical source consists of independently activatable global ABAP objects in sr
 | Native GUI | ZCL_BD_GUI_EXPLORER, ZCL_BD_GUI_BASKET, ZCL_BD_GUI_DRAG | Native tree mapping, control lifecycle, context and toolbar routing, basket view, drag/drop |
 | Composition | ZBD_EXPLORER | Selection and dispatch |
 
-The full package contains 31 classes, five interfaces and one executable report. ABAP Unit scenarios reside in the associated class test includes. Actual SAP activation and test execution are not claimed. Optional native features and their tests are excluded from the generated standalone version. The default report instantiates only synthetic adapters. Live candidate PRs #31/#33/#35 are separate from main and must not be deployed without approved local validation.
+The full package contains 32 classes, five interfaces and one executable report. ABAP Unit scenarios reside in the associated class test includes. Actual SAP activation and test execution are not claimed. Optional native features and their tests are excluded from the generated standalone version. The default report instantiates only synthetic adapters. Live candidate PRs #31/#33/#35 are separate from main and must not be deployed without approved local validation.
 
 ## Installation
 
@@ -28,3 +28,5 @@ Change canonical objects only. Register every new class in tools/modules.json an
 Landscape identity and scope logic are pure ABAP. The GUI controller maps the model into MTREESNODE using the standard child relationship constant at its boundary. Off-stack tests include all landscape scenarios; actual frontend control behavior remains a native acceptance check.
 
 The unconnected ZIF_BD_REVIEW_GATEWAY and ZCL_BD_REVIEW_TRANSITION prepare atomic review decisions without accessing a database or the demo UI. Actual identity, locking, authorization and persistence remain #64.
+
+ZCL_BD_EXECUTION_CURSOR checks exact approved-plan journal prefixes without granting authority or executing a step. Native command reservation, operation adapters and recovery remain #65.
