@@ -10,7 +10,14 @@ CLASS zcl_bd_basket_review DEFINITION PUBLIC FINAL CREATE PUBLIC.
              items TYPE zcl_bd_change_basket=>ty_items,
              preview TYPE zcl_bd_change_basket=>ty_rows,
            END OF ty_revision,
-           ty_revisions TYPE SORTED TABLE OF ty_revision WITH UNIQUE KEY revision.
+           ty_revisions TYPE SORTED TABLE OF ty_revision WITH UNIQUE KEY revision,
+           BEGIN OF ty_archive_row.
+             INCLUDE TYPE zcl_bd_change_basket=>ty_row.
+    TYPES:   revision TYPE i,
+             submitted_at TYPE timestamp,
+             submission_state TYPE zcl_bd_demo_audit=>ty_state,
+           END OF ty_archive_row,
+           ty_archive_rows TYPE STANDARD TABLE OF ty_archive_row WITH EMPTY KEY.
     TYPES: BEGIN OF ty_event,
              revision TYPE i,
              event_seq TYPE i,
@@ -40,6 +47,8 @@ CLASS zcl_bd_basket_review DEFINITION PUBLIC FINAL CREATE PUBLIC.
                    RETURNING VALUE(rv_ok) TYPE abap_bool.
     METHODS revision IMPORTING iv_revision TYPE i
                      RETURNING VALUE(rs_revision) TYPE ty_revision.
+    METHODS archive_rows IMPORTING iv_revision TYPE i
+                         RETURNING VALUE(rt_rows) TYPE ty_archive_rows.
     METHODS revision_count RETURNING VALUE(rv_count) TYPE i.
     METHODS state RETURNING VALUE(rv_state) TYPE zcl_bd_demo_audit=>ty_state.
     METHODS history RETURNING VALUE(rt_events) TYPE ty_events.
@@ -249,6 +258,16 @@ CLASS zcl_bd_basket_review IMPLEMENTATION.
   ENDMETHOD.
   METHOD revision.
     READ TABLE mt_revisions INTO rs_revision WITH TABLE KEY revision = iv_revision.
+  ENDMETHOD.
+  METHOD archive_rows.
+    DATA(ls_revision) = revision( iv_revision ).
+    LOOP AT ls_revision-preview INTO DATA(ls_step).
+      DATA(ls_row) = CORRESPONDING ty_archive_row( ls_step ).
+      ls_row-revision = ls_revision-revision.
+      ls_row-submitted_at = ls_revision-submitted_at.
+      ls_row-submission_state = ls_revision-submission_state.
+      APPEND ls_row TO rt_rows.
+    ENDLOOP.
   ENDMETHOD.
   METHOD revision_count.
     rv_count = lines( mt_revisions ).

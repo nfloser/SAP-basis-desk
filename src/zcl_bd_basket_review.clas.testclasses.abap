@@ -22,6 +22,7 @@ CLASS ltc_basket_review DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL H
     METHODS unknown_action FOR TESTING.
     METHODS resubmit_after_revert FOR TESTING.
     METHODS archives_exact_plan FOR TESTING.
+    METHODS archive_export_identity FOR TESTING.
     METHODS archive_defensive_copy FOR TESTING.
     METHODS blocked_and_empty_archived FOR TESTING.
     METHODS duplicate_not_archived FOR TESTING.
@@ -156,6 +157,21 @@ CLASS ltc_basket_review IMPLEMENTATION.
     cl_abap_unit_assert=>assert_not_initial( ls_first-submitted_at ).
     cl_abap_unit_assert=>assert_equals( act = ls_second-preview exp = mt_rows ).
     cl_abap_unit_assert=>assert_equals( act = mo_review->revision_count( ) exp = 2 ).
+  ENDMETHOD.
+  METHOD archive_export_identity.
+    mo_review->submit( it_items = mt_items it_preview = mt_rows ).
+    DATA(ls_revision) = mo_review->revision( 1 ).
+    DATA(lt_export) = mo_review->archive_rows( 1 ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_export ) exp = lines( mt_rows ) ).
+    LOOP AT lt_export INTO DATA(ls_export).
+      DATA(lv_index) = sy-tabix.
+      DATA(ls_original) = CORRESPONDING zcl_bd_change_basket=>ty_row( ls_export ).
+      cl_abap_unit_assert=>assert_equals( act = ls_original exp = mt_rows[ lv_index ] ).
+      cl_abap_unit_assert=>assert_equals( act = ls_export-revision exp = 1 ).
+      cl_abap_unit_assert=>assert_equals( act = ls_export-submitted_at exp = ls_revision-submitted_at ).
+      cl_abap_unit_assert=>assert_equals( act = ls_export-submission_state exp = 'OPEN' ).
+    ENDLOOP.
+    cl_abap_unit_assert=>assert_initial( mo_review->archive_rows( 999 ) ).
   ENDMETHOD.
   METHOD archive_defensive_copy.
     mo_review->submit( it_items = mt_items it_preview = mt_rows ).

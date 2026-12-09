@@ -26,8 +26,8 @@
 | A18 | Drag/drop single role to basket, cancel or confirm | Pending source only until explicit target confirmation | Not run |
 | A19 | Submit basket, self-review, approve, mutate, submit and reject | Refusal, fictional decision, STALE, new revision, history retained | Not run |
 | A20 | SALV export, resizing, unsupported GUI control fallback | Export where supported; no stale data; P_LIST remains available | Not run |
-| A22 | Inspect revision 1 after submitting revision 2; attempt a decision; return current | Original rows retained; editing/decisions refused in archive view; current state intact | Not run |
 | A21 | Approved SE93 transaction ZBASISDESK | Only after installation approval; opens report | Not run |
+| A22 | Inspect revision 1 after submitting revision 2; attempt a decision; return current | Original rows and export revision metadata retained; editing/decisions refused in archive view; current state intact | Not run |
 
 See individual feature documents for exact inputs: [environment](environment.md), [migration](migration-preview.md), [batch](batch-preview.md), [transport](transport-explorer.md), [role details](role-detail-workspace.md), [open roles](open-role-workspace.md), [differences](detail-differences.md), [navigation](navigation.md), [basket](change-basket.md), [drag/drop](drag-drop.md), [basket review](basket-review.md).
 

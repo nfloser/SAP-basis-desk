@@ -19,7 +19,7 @@ CLASS zcl_bd_gui_basket DEFINITION PUBLIC FINAL CREATE PUBLIC.
     DATA mo_history TYPE REF TO cl_salv_table.
     DATA mt_history TYPE zcl_bd_basket_review=>ty_events.
     DATA mo_alv TYPE REF TO cl_salv_table.
-    DATA mt_rows TYPE zcl_bd_change_basket=>ty_rows.
+    DATA mt_rows TYPE zcl_bd_basket_review=>ty_archive_rows.
     DATA mt_roles TYPE zif_bd_types=>ty_roles.
     DATA mt_links TYPE zif_bd_types=>ty_memberships.
     DATA mt_assign TYPE zif_bd_types=>ty_assignments.
@@ -230,12 +230,12 @@ CLASS zcl_bd_gui_basket IMPLEMENTATION.
   METHOD refresh.
     DATA(lt_current) = mo_basket->preview( it_roles = mt_roles it_links = mt_links it_assignments = mt_assign ).
     mo_review->sync( it_items = mo_basket->entries( ) it_preview = lt_current ).
-    mt_rows = lt_current.
+    mt_rows = CORRESPONDING #( lt_current ).
     mt_history = mo_review->history( ).
     DATA lv_header TYPE lvc_title.
     IF mv_show_revision > 0.
       DATA(ls_revision) = mo_review->revision( mv_show_revision ).
-      mt_rows = ls_revision-preview.
+      mt_rows = mo_review->archive_rows( mv_show_revision ).
       lv_header = |Archive rev { mv_show_revision } ({ ls_revision-submission_state }) - read only|.
     ELSE.
       lv_header = |Demo basket - { mo_review->state( ) } - no execution|.
