@@ -16,6 +16,7 @@ CLASS zcl_bd_gui_explorer DEFINITION PUBLIC FINAL CREATE PUBLIC.
     DATA mt_detail TYPE zcl_bd_role_detail=>ty_rows.
     DATA mv_date TYPE d.
     DATA mo_workspace TYPE REF TO zcl_bd_role_workspace.
+    DATA mo_navigation TYPE REF TO zcl_bd_navigation.
     DATA mo_toolbar TYPE REF TO cl_gui_toolbar.
     DATA mo_basket TYPE REF TO zcl_bd_gui_basket.
     DATA mo_right_split TYPE REF TO cl_gui_splitter_container.
@@ -29,7 +30,8 @@ CLASS zcl_bd_gui_explorer DEFINITION PUBLIC FINAL CREATE PUBLIC.
                     IMPORTING node_key menu.
     METHODS on_menu_select FOR EVENT node_context_menu_select OF cl_gui_simple_tree
                            IMPORTING node_key fcode.
-    METHODS navigate IMPORTING iv_node TYPE mtreesnode-node_key.
+    METHODS navigate IMPORTING iv_node TYPE mtreesnode-node_key
+                               iv_delta TYPE i DEFAULT 0.
     METHODS on_toolbar FOR EVENT function_selected OF cl_gui_toolbar
                        IMPORTING fcode.
     METHODS refresh_toolbar RETURNING VALUE(rv_ok) TYPE abap_bool.
@@ -59,6 +61,16 @@ CLASS zcl_bd_gui_explorer IMPLEMENTATION.
         IF lv_valid = abap_false.
           RETURN.
         ENDIF.
+        DATA lt_keys TYPE zcl_bd_navigation=>ty_keys.
+        DATA lt_role_keys TYPE zcl_bd_navigation=>ty_keys.
+        LOOP AT mt_nodes INTO DATA(ls_node).
+          APPEND CONV #( ls_node-node_key ) TO lt_keys.
+        ENDLOOP.
+        LOOP AT mt_role_nodes INTO DATA(ls_map).
+          APPEND CONV #( ls_map-node_key ) TO lt_role_keys.
+        ENDLOOP.
+        mo_navigation = NEW zcl_bd_navigation( it_nodes = lt_keys it_roles = lt_role_keys ).
+        mo_navigation->record( 'ALL' ).
         CREATE OBJECT mo_splitter
           EXPORTING parent = cl_gui_container=>screen0 rows = 1 columns = 2
           EXCEPTIONS OTHERS = 1.
@@ -175,9 +187,31 @@ CLASS zcl_bd_gui_explorer IMPLEMENTATION.
     IF menu IS NOT BOUND.
       RETURN.
     ENDIF.
+    IF node_key = 'ALL' AND mo_navigation IS BOUND.
+      DATA(lt_favorites) = mo_navigation->favorites( ).
+      LOOP AT lt_favorites INTO DATA(lv_key).
+        READ TABLE mt_role_nodes INTO DATA(ls_fav) WITH TABLE KEY node_key = lv_key.
+        IF sy-subrc = 0.
+          DATA lv_fcode TYPE ui_func.
+          lv_fcode = |F:{ lv_key }|.
+          menu->add_function( fcode = lv_fcode
+            text = |{ ls_fav-role-system_id }/{ ls_fav-role-client_id } { ls_fav-role-role_name }| ).
+        ENDIF.
+      ENDLOOP.
+      RETURN.
+    ENDIF.
     READ TABLE mt_role_nodes TRANSPORTING NO FIELDS WITH TABLE KEY node_key = node_key.
     IF sy-subrc = 0.
       menu->add_function( fcode = 'BD_DETAIL' text = 'Role details' ).
+      IF mo_navigation IS BOUND.
+        DATA(lt_current_favorites) = mo_navigation->favorites( ).
+        READ TABLE lt_current_favorites TRANSPORTING NO FIELDS WITH KEY table_line = node_key.
+        IF sy-subrc = 0.
+          menu->add_function( fcode = 'BD_FAV' text = 'Remove favorite' ).
+        ELSE.
+          menu->add_function( fcode = 'BD_FAV' text = 'Add favorite' ).
+        ENDIF.
+      ENDIF.
       menu->add_function( fcode = 'BD_CLIENT' text = 'Show client inventory' ).
       menu->add_function( fcode = 'BD_STAGE' text = 'Stage demo migration' ).
       menu->add_function( fcode = 'BD_UNSTAGE' text = 'Remove from change basket' ).
@@ -192,6 +226,16 @@ CLASS zcl_bd_gui_explorer IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD on_menu_select.
+    IF node_key = 'ALL' AND mo_navigation IS BOUND AND fcode CP 'F:*'.
+      DATA(lt_favorites) = mo_navigation->favorites( ).
+      LOOP AT lt_favorites INTO DATA(lv_favorite).
+        IF fcode = |F:{ lv_favorite }|.
+          navigate( CONV #( lv_favorite ) ).
+          RETURN.
+        ENDIF.
+      ENDLOOP.
+      RETURN.
+    ENDIF.
     READ TABLE mt_role_nodes INTO DATA(ls_role_node) WITH TABLE KEY node_key = node_key.
     IF sy-subrc <> 0.
       RETURN.
@@ -213,6 +257,12 @@ CLASS zcl_bd_gui_explorer IMPLEMENTATION.
           CATCH cx_root.
             toolbar_failed( ).
         ENDTRY.
+      WHEN 'BD_FAV'.
+        IF mo_navigation IS BOUND.
+          IF mo_navigation->toggle_favorite( CONV #( node_key ) ) = abap_false.
+            MESSAGE 'Favorite limit reached (ten)' TYPE 'S' DISPLAY LIKE 'W'.
+          ENDIF.
+        ENDIF.
       WHEN 'BD_DETAIL'.
         navigate( node_key ).
       WHEN 'BD_CLOSE'.
@@ -236,7 +286,10 @@ CLASS zcl_bd_gui_explorer IMPLEMENTATION.
     IF sy-subrc <> 0.
       RETURN.
     ENDIF.
-    IF mo_workspace IS NOT BOUND.
+    IF mo_workspace IS NOT BOUND OR mo_navigation IS NOT BOUND.
+      RETURN.
+    ENDIF.
+    IF iv_delta <> 0 AND mo_navigation->candidate( iv_delta ) <> iv_node.
       RETURN.
     ENDIF.
     DATA lv_header TYPE lvc_title.
@@ -262,6 +315,11 @@ CLASS zcl_bd_gui_explorer IMPLEMENTATION.
           CLEAR mt_detail.
           mt_visible = zcl_bd_landscape=>scope( it_roles = mt_roles iv_node = iv_node ).
         ENDIF.
+        IF iv_delta = 0.
+          mo_navigation->record( CONV #( iv_node ) ).
+        ELSE.
+          mo_navigation->move( iv_delta = iv_delta iv_key = CONV #( iv_node ) ).
+        ENDIF.
         refresh_views( lv_header ).
       CATCH cx_root.
         toolbar_failed( ).
@@ -273,6 +331,24 @@ CLASS zcl_bd_gui_explorer IMPLEMENTATION.
       RETURN.
     ENDIF.
     mo_toolbar->delete_all_buttons( EXCEPTIONS OTHERS = 1 ).
+    IF sy-subrc <> 0.
+      RETURN.
+    ENDIF.
+    IF mo_navigation IS NOT BOUND.
+      RETURN.
+    ENDIF.
+    DATA lv_nav_disabled TYPE c LENGTH 1.
+    lv_nav_disabled = xsdbool( mo_navigation->candidate( -1 ) IS INITIAL ).
+    mo_toolbar->add_button( EXPORTING fcode = 'BD_BACK' icon = space butn_type = 0
+      text = 'Back' quickinfo = 'Previous visited node'
+      is_checked = space is_disabled = lv_nav_disabled EXCEPTIONS OTHERS = 1 ).
+    IF sy-subrc <> 0.
+      RETURN.
+    ENDIF.
+    lv_nav_disabled = xsdbool( mo_navigation->candidate( 1 ) IS INITIAL ).
+    mo_toolbar->add_button( EXPORTING fcode = 'BD_FORWARD' icon = space butn_type = 0
+      text = 'Forward' quickinfo = 'Next visited node'
+      is_checked = space is_disabled = lv_nav_disabled EXCEPTIONS OTHERS = 1 ).
     IF sy-subrc <> 0.
       RETURN.
     ENDIF.
@@ -321,6 +397,18 @@ CLASS zcl_bd_gui_explorer IMPLEMENTATION.
     ENDIF.
     TRY.
         CASE fcode.
+          WHEN 'BD_BACK' OR 'BD_FORWARD'.
+            IF mo_navigation IS BOUND.
+              DATA lv_delta TYPE i.
+              lv_delta = -1.
+              IF fcode = 'BD_FORWARD'.
+                lv_delta = 1.
+              ENDIF.
+              DATA(lv_candidate) = mo_navigation->candidate( lv_delta ).
+              IF lv_candidate IS NOT INITIAL.
+                navigate( iv_node = CONV #( lv_candidate ) iv_delta = lv_delta ).
+              ENDIF.
+            ENDIF.
           WHEN 'BD_PAIR'.
             inspect_pair( ).
           WHEN 'BD_DIFF'.
@@ -410,7 +498,7 @@ CLASS zcl_bd_gui_explorer IMPLEMENTATION.
       mo_splitter->free( EXCEPTIONS OTHERS = 1 ).
     ENDIF.
     cl_gui_cfw=>flush( EXCEPTIONS OTHERS = 1 ).
-    CLEAR: mo_tree, mo_right_split, mo_splitter, mo_alv, mo_detail, mo_toolbar, mo_workspace, mo_basket,
+    CLEAR: mo_tree, mo_right_split, mo_splitter, mo_alv, mo_detail, mo_toolbar, mo_workspace, mo_basket, mo_navigation,
            mt_nodes, mt_role_nodes, mt_visible, mt_roles, mt_inventory,
            mt_links, mt_assignments, mt_detail, mv_date.
   ENDMETHOD.

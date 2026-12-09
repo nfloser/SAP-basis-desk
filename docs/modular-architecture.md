@@ -44,3 +44,5 @@ The single SAP package currently preserves existing deployment simplicity. Separ
 ZCL_BD_CHANGE_BASKET owns session-local staging and aggregate preview; ZCL_BD_GUI_BASKET owns the target popup and basket ALV. Activate the basket after migration, then the GUI basket after the basket, then the GUI explorer. Both are excluded from the standalone report.
 
 ZCL_BD_DETAIL_COMPARE compares the stored detail sets; activate after role detail and before GUI explorer. GUI orchestrates only.
+
+ZCL_BD_NAVIGATION owns bounded history and favorites; activate after role workspace and before GUI explorer. No frontend or persistence dependencies in the model.

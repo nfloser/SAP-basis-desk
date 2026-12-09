@@ -60,6 +60,12 @@
     "tests": true
   },
   {
+    "local": "lcl_navigation",
+    "global": "zcl_bd_navigation",
+    "optional": true,
+    "tests": true
+  },
+  {
     "local": "lcl_explorer",
     "global": "zcl_bd_gui_explorer",
     "optional": true,

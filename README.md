@@ -61,3 +61,7 @@ Stage multiple scoped synthetic single-role migrations in P_TREE via the context
 ## Stored role-detail differences
 
 Open exactly two roles and select Differences to mark matching and one-sided stored details. See [detail differences](docs/detail-differences.md). No effective authorization comparison.
+
+## Navigation
+
+Back/Forward and session-local favorites extend P_TREE. See [navigation](docs/navigation.md). No persistent settings.
