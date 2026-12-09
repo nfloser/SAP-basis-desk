@@ -4,7 +4,7 @@ Native ABAP administration workspace for SAP landscapes.
 
 **Development preview — synthetic data only.** The default branch contains the integrated demo source, not a released or SAP-runtime-validated product. No live SAP data is accessed and no changes are executed. Repository CI checks metadata, parses ABAP and runs GUI-independent unit scenarios through an off-stack transpiler. This is not native ABAP Unit execution and does not activate the report. Sandbox verification is tracked in [#7](https://github.com/nfloser/SAP-basis-desk/issues/7).
 
-The executable report `ZBD_EXPLORER` is the thin selection/dispatch entry point for 30 global ABAP classes and four interfaces. Separate inventory, migration and transport UI controllers receive the provider interface; a shared SALV class handles flat displays. It makes no RFC calls and changes no SAP data. See [modular architecture](docs/modular-architecture.md) and [object installation order](docs/install-order.md).
+The executable report `ZBD_EXPLORER` is the thin selection/dispatch entry point for 31 global ABAP classes and five interfaces. Separate inventory, migration and transport UI controllers receive the provider interface; a shared SALV class handles flat displays. It makes no RFC calls and changes no SAP data. See [modular architecture](docs/modular-architecture.md) and [object installation order](docs/install-order.md).
 
 ## Delivery status
 
@@ -89,3 +89,5 @@ An unconnected, allowlisted scope router validates remote identity and results u
 Historical basket revisions can be inspected and exported within the current synthetic session. The archive never implies persistent audit; see [basket review](docs/basket-review.md).
 
 Archived basket revisions can be correlated with the current synthetic transport evidence from the explorer. See [transport explorer](docs/transport-explorer.md). No correlation result is an execution approval.
+
+An unconnected [versioned review boundary](docs/durable-review.md) prepares the approved durable workflow (#64). It is not a storage adapter or actual authorization.

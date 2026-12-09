@@ -26,7 +26,7 @@ def main():
         assert xml.findtext(".//VSEOCLASS/CLSNAME") == name.upper()
         assert (xml.findtext(".//VSEOCLASS/WITH_UNIT_TESTS") == "X") == m["tests"]
         assert not re.search(r"^CLASS lcl_", source, re.M), "Local domain class in global source"
-    interfaces = {"zif_bd_types", "zif_bd_inventory", "zif_bd_role_reader", "zif_bd_remote_transport"}
+    interfaces = {"zif_bd_types", "zif_bd_inventory", "zif_bd_role_reader", "zif_bd_remote_transport", "zif_bd_review_gateway"}
     assert {p.name.removesuffix(".intf.abap") for p in SRC.glob("*.intf.abap")} == interfaces
     for name in sorted(interfaces):
         assert (SRC / (name + ".intf.abap")).exists()

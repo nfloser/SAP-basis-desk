@@ -178,5 +178,11 @@
     "global": "zcl_bd_remote_router",
     "optional": true,
     "tests": true
+  },
+  {
+    "local": "lcl_review_transition",
+    "global": "zcl_bd_review_transition",
+    "optional": true,
+    "tests": true
   }
 ]

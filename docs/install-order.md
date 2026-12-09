@@ -38,7 +38,9 @@ The following order covers production-source dependencies. Test includes can ref
 32. `ZCL_BD_GUI_EXPLORER` — Native explorer lifecycle and routing. [Source](../src/zcl_bd_gui_explorer.clas.abap)
 33. `ZIF_BD_REMOTE_TRANSPORT` — Unconnected remote transport port. [Source](../src/zif_bd_remote_transport.intf.abap)
 34. `ZCL_BD_REMOTE_ROUTER` — Tested scope allowlist and reply validation. [Source](../src/zcl_bd_remote_router.clas.abap)
-35. `ZBD_EXPLORER` — Selection/dispatch entry report. [Source](../src/zbd_explorer.prog.abap)
+35. `ZIF_BD_REVIEW_GATEWAY` — Unconnected review storage/identity contract. [Source](../src/zif_bd_review_gateway.intf.abap)
+36. `ZCL_BD_REVIEW_TRANSITION` — Versioned review decision service. [Source](../src/zcl_bd_review_transition.clas.abap)
+37. `ZBD_EXPLORER` — Selection/dispatch entry report. [Source](../src/zbd_explorer.prog.abap)
 
 CI checks the order against project object references in canonical production files. This is a structural dependency check, not an SAP activation or semantic type check. Test classes are stored in the corresponding .clas.testclasses.abap files; use the class test include and run ABAP Unit after installing all objects. The optional GUI classes are part of the full package, not the standalone report.
 

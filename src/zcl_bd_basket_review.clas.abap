@@ -52,6 +52,10 @@ CLASS zcl_bd_basket_review DEFINITION PUBLIC FINAL CREATE PUBLIC.
     METHODS revision_count RETURNING VALUE(rv_count) TYPE i.
     METHODS state RETURNING VALUE(rv_state) TYPE zcl_bd_demo_audit=>ty_state.
     METHODS history RETURNING VALUE(rt_events) TYPE ty_events.
+    CLASS-METHODS valid_snapshot
+      IMPORTING it_items TYPE zcl_bd_change_basket=>ty_items
+                it_preview TYPE zcl_bd_change_basket=>ty_rows
+      RETURNING VALUE(rv_valid) TYPE abap_bool.
   PRIVATE SECTION.
     DATA mt_items TYPE zcl_bd_change_basket=>ty_items.
     DATA mt_preview TYPE zcl_bd_change_basket=>ty_rows.
@@ -61,10 +65,6 @@ CLASS zcl_bd_basket_review DEFINITION PUBLIC FINAL CREATE PUBLIC.
     DATA mv_state TYPE zcl_bd_demo_audit=>ty_state.
     DATA mv_revision TYPE i.
     DATA mv_event TYPE i.
-    CLASS-METHODS valid_snapshot
-      IMPORTING it_items TYPE zcl_bd_change_basket=>ty_items
-                it_preview TYPE zcl_bd_change_basket=>ty_rows
-      RETURNING VALUE(rv_valid) TYPE abap_bool.
     METHODS record IMPORTING iv_actor TYPE zcl_bd_demo_audit=>ty_actor
                              iv_kind TYPE ty_event-event_kind
                              iv_reason TYPE zcl_bd_demo_audit=>ty_reason OPTIONAL.
