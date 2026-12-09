@@ -180,6 +180,18 @@
     "tests": true
   },
   {
+    "local": "lcl_review_transition",
+    "global": "zcl_bd_review_transition",
+    "optional": true,
+    "tests": true
+  },
+  {
+    "local": "lcl_execution_cursor",
+    "global": "zcl_bd_execution_cursor",
+    "optional": true,
+    "tests": true
+  },
+  {
     "local": "lcl_local_role_policy",
     "global": "zcl_bd_local_role_policy",
     "optional": true,

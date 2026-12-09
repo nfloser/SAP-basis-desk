@@ -52,6 +52,10 @@ CLASS zcl_bd_basket_review DEFINITION PUBLIC FINAL CREATE PUBLIC.
     METHODS revision_count RETURNING VALUE(rv_count) TYPE i.
     METHODS state RETURNING VALUE(rv_state) TYPE zcl_bd_demo_audit=>ty_state.
     METHODS history RETURNING VALUE(rt_events) TYPE ty_events.
+    CLASS-METHODS valid_snapshot
+      IMPORTING it_items TYPE zcl_bd_change_basket=>ty_items
+                it_preview TYPE zcl_bd_change_basket=>ty_rows
+      RETURNING VALUE(rv_valid) TYPE abap_bool.
   PRIVATE SECTION.
     DATA mt_items TYPE zcl_bd_change_basket=>ty_items.
     DATA mt_preview TYPE zcl_bd_change_basket=>ty_rows.
@@ -61,10 +65,6 @@ CLASS zcl_bd_basket_review DEFINITION PUBLIC FINAL CREATE PUBLIC.
     DATA mv_state TYPE zcl_bd_demo_audit=>ty_state.
     DATA mv_revision TYPE i.
     DATA mv_event TYPE i.
-    CLASS-METHODS valid_snapshot
-      IMPORTING it_items TYPE zcl_bd_change_basket=>ty_items
-                it_preview TYPE zcl_bd_change_basket=>ty_rows
-      RETURNING VALUE(rv_valid) TYPE abap_bool.
     METHODS record IMPORTING iv_actor TYPE zcl_bd_demo_audit=>ty_actor
                              iv_kind TYPE ty_event-event_kind
                              iv_reason TYPE zcl_bd_demo_audit=>ty_reason OPTIONAL.
@@ -77,8 +77,20 @@ CLASS zcl_bd_basket_review IMPLEMENTATION.
     ENDIF.
     DATA(lo_check) = NEW zcl_bd_change_basket( ).
     DATA lt_ids TYPE SORTED TABLE OF i WITH UNIQUE KEY table_line.
+    DATA lv_position TYPE i.
+    TYPES: BEGIN OF ty_operation,
+             action TYPE zcl_bd_migration=>ty_step-action,
+             object_name TYPE zcl_bd_migration=>ty_step-object_name,
+             valid_from TYPE d,
+             valid_to TYPE d,
+           END OF ty_operation.
+    DATA lt_operations TYPE SORTED TABLE OF ty_operation
+      WITH UNIQUE KEY action object_name valid_from valid_to.
     LOOP AT it_items INTO DATA(ls_item).
-      IF ls_item-item_id <= 0.
+      IF ls_item-item_id <= 0 OR zcl_bd_scoped_read=>valid_query( VALUE #(
+           system_id = ls_item-system_id client_id = ls_item-client_id role_name = ls_item-old_role ) ) = abap_false
+         OR zcl_bd_scoped_read=>valid_query( VALUE #(
+           system_id = ls_item-system_id client_id = ls_item-client_id role_name = ls_item-new_role ) ) = abap_false.
         RETURN.
       ENDIF.
       INSERT ls_item-item_id INTO TABLE lt_ids.
@@ -92,9 +104,41 @@ CLASS zcl_bd_basket_review IMPLEMENTATION.
       ENDIF.
       DATA lv_seq TYPE i.
       DATA lv_gate TYPE i.
-      CLEAR: lv_seq, lv_gate.
+      CLEAR: lv_seq, lv_gate, lt_operations.
       LOOP AT it_preview INTO DATA(ls_row) WHERE item_id = ls_item-item_id.
         lv_seq = lv_seq + 1.
+        lv_position = lv_position + 1.
+        IF ls_row <> it_preview[ lv_position ].
+          RETURN.
+        ENDIF.
+        INSERT CORRESPONDING ty_operation( ls_row ) INTO TABLE lt_operations.
+        IF sy-subrc <> 0.
+          RETURN.
+        ENDIF.
+        IF ls_row-action = 'ADD_DIRECT' OR ls_row-action = 'REVIEW_INHERITED'
+           OR ls_row-action = 'REVIEW_HISTORY'.
+          IF ls_row-object_name IS INITIAL OR strlen( ls_row-object_name ) > 12
+             OR ls_row-object_name CA '*+?'
+             OR zcl_bd_assignments=>valid_date( ls_row-valid_from ) = abap_false
+             OR zcl_bd_assignments=>valid_date( ls_row-valid_to ) = abap_false
+             OR ls_row-valid_from > ls_row-valid_to
+             OR ( ls_row-action = 'ADD_DIRECT' AND ls_row-valid_to < ls_item-key_date )
+             OR ( ls_row-action = 'REVIEW_HISTORY' AND ls_row-valid_to >= ls_item-key_date ).
+            RETURN.
+          ENDIF.
+        ELSEIF ls_row-valid_from IS NOT INITIAL OR ls_row-valid_to IS NOT INITIAL.
+          RETURN.
+        ENDIF.
+        IF ls_row-action = 'ADD_MEMBERSHIP' AND
+           ( ls_row-object_name IS INITIAL OR ls_row-object_name CA '*+?'
+             OR ls_row-object_name = ls_item-old_role OR ls_row-object_name = ls_item-new_role ).
+          RETURN.
+        ENDIF.
+        IF ( ls_row-action = 'VERIFY_NEW' OR ls_row-action = 'CTS_CREATE_VERIFY'
+             OR ls_row-action = 'CTS_DELETE_PREPARE' OR ls_row-action = 'CTS_DELETE_VERIFY' )
+           AND ls_row-object_name IS NOT INITIAL.
+          RETURN.
+        ENDIF.
         IF ls_row-step_no <> lv_seq
            OR ls_row-system_id <> ls_item-system_id OR ls_row-client_id <> ls_item-client_id
            OR ls_row-old_role <> ls_item-old_role OR ls_row-new_role <> ls_item-new_role
