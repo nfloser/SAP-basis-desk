@@ -1373,16 +1373,30 @@ CLASS lcl_batch_migration IMPLEMENTATION.
         it_roles = it_roles it_links = it_links it_assignments = it_assignments
         iv_system = lv_system iv_client = lv_client
         iv_old = iv_old iv_new = iv_new iv_date = iv_date ).
-      READ TABLE lt_scope_steps TRANSPORTING NO FIELDS WITH KEY status = 'BLOCKED'.
-      IF sy-subrc = 0 OR lt_scope_steps IS INITIAL.
+      DATA lv_scope_blocked TYPE abap_bool.
+      CLEAR lv_scope_blocked.
+      LOOP AT lt_scope_steps INTO DATA(ls_scope_step).
+        IF ls_scope_step-status <> 'PREVIEW' AND ls_scope_step-status <> 'REVIEW'
+           AND ls_scope_step-status <> 'MANUAL_GATE'.
+          lv_scope_blocked = abap_true.
+        ENDIF.
+      ENDLOOP.
+      IF lv_scope_blocked = abap_true OR lt_scope_steps IS INITIAL.
         lv_blocked = abap_true.
         IF lt_scope_steps IS INITIAL.
           APPEND VALUE #( system_id = lv_system client_id = lv_client old_role = iv_old
             new_role = iv_new key_date = iv_date action = 'CHECK_SCOPE' status = 'BLOCKED'
             note = 'No scoped preview produced; investigate.' ) TO lt_diagnostics.
         ELSE.
-          LOOP AT lt_scope_steps INTO DATA(ls_step) WHERE status = 'BLOCKED'.
-            APPEND ls_step TO lt_diagnostics.
+          LOOP AT lt_scope_steps INTO DATA(ls_step).
+            IF ls_step-status = 'BLOCKED'.
+              APPEND ls_step TO lt_diagnostics.
+            ELSEIF ls_step-status <> 'PREVIEW' AND ls_step-status <> 'REVIEW'
+                   AND ls_step-status <> 'MANUAL_GATE'.
+              APPEND VALUE #( system_id = lv_system client_id = lv_client old_role = iv_old
+                new_role = iv_new key_date = iv_date action = 'CHECK_SCOPE' status = 'BLOCKED'
+                note = 'Unexpected scoped planner status; investigate.' ) TO lt_diagnostics.
+            ENDIF.
           ENDLOOP.
         ENDIF.
       ELSE.
@@ -1421,6 +1435,8 @@ CLASS ltc_batch_migration DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL
     METHODS stable_order FOR TESTING.
     METHODS explicit_client_zero FOR TESTING.
     METHODS malformed_core_scope FOR TESTING.
+    METHODS all_scopes_blocked FOR TESTING.
+    METHODS invalid_dependency_holds FOR TESTING.
 ENDCLASS.
 
 CLASS ltc_batch_migration IMPLEMENTATION.
@@ -1522,12 +1538,8 @@ CLASS ltc_batch_migration IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD missing_source.
-    DATA(lt_steps) = lcl_batch_migration=>preview(
-      it_roles = mt_roles it_links = mt_links it_assignments = mt_assign
-      it_scopes = VALUE #( ( 'DEV/100' ) ( 'QAS/100' ) )
-      iv_old = 'DEMO_READER' iv_new = 'DEMO_NEW' iv_date = '20260101' ).
     DELETE mt_roles WHERE system_id = 'QAS' AND role_name = 'DEMO_READER'.
-    lt_steps = lcl_batch_migration=>preview(
+    DATA(lt_steps) = lcl_batch_migration=>preview(
       it_roles = mt_roles it_links = mt_links it_assignments = mt_assign
       it_scopes = VALUE #( ( 'DEV/100' ) ( 'QAS/100' ) )
       iv_old = 'DEMO_READER' iv_new = 'DEMO_NEW' iv_date = '20260101' ).
@@ -1569,6 +1581,40 @@ CLASS ltc_batch_migration IMPLEMENTATION.
       iv_old = 'DEMO_READER' iv_new = 'DEMO_NEW' iv_date = '20260101' ).
     cl_abap_unit_assert=>assert_equals( act = lt_steps[ 1 ]-client_id exp = '000' ).
     cl_abap_unit_assert=>assert_equals( act = lt_steps[ 1 ]-action exp = 'COPY_ROLE' ).
+  ENDMETHOD.
+
+  METHOD all_scopes_blocked.
+    DATA(lt_steps) = lcl_batch_migration=>preview(
+      it_roles = mt_roles it_links = mt_links it_assignments = mt_assign
+      it_scopes = VALUE #( ( 'DEV/100' ) ( 'QAS/100' ) )
+      iv_old = 'DEMO_READER' iv_new = 'DEMO_NEW' iv_date = '20260230' ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_steps ) exp = 2 ).
+    LOOP AT lt_steps INTO DATA(ls_step).
+      cl_abap_unit_assert=>assert_equals( act = ls_step-status exp = 'BLOCKED' ).
+      cl_abap_unit_assert=>assert_equals( act = ls_step-action exp = 'CHECK_INPUT' ).
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD invalid_dependency_holds.
+    INSERT VALUE #( system_id = 'DEV' client_id = '100'
+      composite_name = 'DEMO_MISSING' member_name = 'DEMO_READER' ) INTO TABLE mt_links.
+    DATA(lt_steps) = lcl_batch_migration=>preview(
+      it_roles = mt_roles it_links = mt_links it_assignments = mt_assign
+      it_scopes = VALUE #( ( 'DEV/100' ) ( 'DEV/200' ) ( 'QAS/100' ) )
+      iv_old = 'DEMO_READER' iv_new = 'DEMO_NEW' iv_date = '20260101' ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_steps ) exp = 3 ).
+    READ TABLE lt_steps TRANSPORTING NO FIELDS WITH KEY system_id = 'DEV'
+      client_id = '100' action = 'CHECK_MEMBERSHIP' status = 'BLOCKED'.
+    cl_abap_unit_assert=>assert_subrc( exp = 0 ).
+    LOOP AT lt_steps INTO DATA(ls_step) WHERE status = 'HELD'.
+      cl_abap_unit_assert=>assert_equals( act = ls_step-action exp = 'CHECK_SCOPE' ).
+    ENDLOOP.
+    READ TABLE lt_steps TRANSPORTING NO FIELDS WITH KEY system_id = 'DEV'
+      client_id = '200' status = 'HELD'.
+    cl_abap_unit_assert=>assert_subrc( exp = 0 ).
+    READ TABLE lt_steps TRANSPORTING NO FIELDS WITH KEY system_id = 'QAS'
+      client_id = '100' status = 'HELD'.
+    cl_abap_unit_assert=>assert_subrc( exp = 0 ).
   ENDMETHOD.
 
   METHOD malformed_core_scope.
