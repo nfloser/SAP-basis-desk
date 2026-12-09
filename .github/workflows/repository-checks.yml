@@ -1,0 +1,29 @@
+name: Repository checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  metadata:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate XML and report source pairing
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          files = [Path(".abapgit.xml"), *Path("src").rglob("*.xml")]
+          assert len(files) >= 3, "Missing abapGit metadata"
+          for file in files:
+              ET.parse(file)
+          reports = list(Path("src").glob("*.prog.abap"))
+          assert reports, "No executable report"
+          for report in reports:
+              metadata = report.with_suffix(".xml")
+              name = ET.parse(metadata).find(".//PROGDIR/NAME")
+              assert name is not None and name.text == report.name.split(".")[0].upper()
+          print("Metadata checks passed; ABAP activation and runtime tests require SAP.")
+          PY
