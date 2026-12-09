@@ -92,8 +92,10 @@ CLASS zcl_bd_gui_explorer IMPLEMENTATION.
         ENDIF.
 
         mo_drag = NEW zcl_bd_gui_drag( ).
-        IF mo_drag->prepare( EXPORTING io_tree = mo_tree it_roles = mt_role_nodes
-                             CHANGING ct_nodes = mt_nodes ) = abap_false.
+        mo_drag->prepare( EXPORTING io_tree = mo_tree it_roles = mt_role_nodes
+                          IMPORTING ev_ok = DATA(lv_drag_ready)
+                          CHANGING ct_nodes = mt_nodes ).
+        IF lv_drag_ready = abap_false.
           CLEAR mo_drag.
         ENDIF.
         mo_tree->add_nodes( EXPORTING table_structure_name = 'MTREESNODE'

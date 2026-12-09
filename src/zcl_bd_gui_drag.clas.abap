@@ -2,8 +2,8 @@ CLASS zcl_bd_gui_drag DEFINITION PUBLIC FINAL CREATE PUBLIC.
   PUBLIC SECTION.
     METHODS prepare IMPORTING io_tree TYPE REF TO cl_gui_simple_tree
                               it_roles TYPE zcl_bd_landscape=>ty_role_nodes
-                    CHANGING ct_nodes TYPE zcl_bd_landscape=>ty_nodes
-                    RETURNING VALUE(rv_ok) TYPE abap_bool.
+                    EXPORTING ev_ok TYPE abap_bool
+                    CHANGING ct_nodes TYPE zcl_bd_landscape=>ty_nodes.
     METHODS pending RETURNING VALUE(rs_entry) TYPE zcl_bd_role_workspace=>ty_entry.
     METHODS take RETURNING VALUE(rs_entry) TYPE zcl_bd_role_workspace=>ty_entry.
     METHODS release.
@@ -19,6 +19,8 @@ CLASS zcl_bd_gui_drag DEFINITION PUBLIC FINAL CREATE PUBLIC.
 ENDCLASS.
 CLASS zcl_bd_gui_drag IMPLEMENTATION.
   METHOD prepare.
+    CLEAR ev_ok.
+    release( ).
     IF io_tree IS NOT BOUND.
       RETURN.
     ENDIF.
@@ -69,7 +71,7 @@ CLASS zcl_bd_gui_drag IMPLEMENTATION.
         mo_tree = io_tree.
         SET HANDLER me->on_drag me->on_drop FOR mo_tree.
         ct_nodes = lt_nodes.
-        rv_ok = abap_true.
+        ev_ok = abap_true.
       CATCH cx_root.
         release( ).
     ENDTRY.
