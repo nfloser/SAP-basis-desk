@@ -22,3 +22,7 @@ M2 can start on the demo provider after [#1](https://github.com/nfloser/SAP-basi
 ## Integration checkpoint
 
 [#14](https://github.com/nfloser/SAP-basis-desk/issues/14) adds user assignments. [#16](https://github.com/nfloser/SAP-basis-desk/issues/16) combines the demo features before sandbox validation [#7](https://github.com/nfloser/SAP-basis-desk/issues/7). See docs/environment.md for the copy/paste-first delivery contract.
+
+## Integrated development preview
+
+The owner explicitly requested publishing the complete synthetic demo on main before SAP runtime acceptance. Preserve the existing history and all feature code. This is not a release or production readiness sign-off. #7 and #8 remain open; the implemented demo scenarios still require activation, ABAP Unit and GUI acceptance. Follow-up features use reviewed PRs from main; live SAP changes remain gated by approved interfaces, authorization and runtime evidence.

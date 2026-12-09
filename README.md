@@ -1,6 +1,8 @@
 # SAP BasisDesk
 
-Native ABAP administration workspace for SAP landscapes. Early development, synthetic read-only demo only.
+Native ABAP administration workspace for SAP landscapes.
+
+**Development preview — synthetic data only.** The default branch contains the integrated demo source, not a released or SAP-runtime-validated product. No live SAP data is accessed and no changes are executed. Repository CI checks metadata and parses ABAP; it does not run ABAP Unit or activate the report. Sandbox verification is tracked in [#7](https://github.com/nfloser/SAP-basis-desk/issues/7).
 
 The initial report `ZBD_EXPLORER` provides a native SALV inventory with optional exact system, client and role filters. It makes no RFC calls and changes no SAP data.
 
