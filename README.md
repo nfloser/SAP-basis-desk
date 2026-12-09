@@ -2,6 +2,8 @@
 
 Native ABAP administration workspace for SAP landscapes.
 
+**DRAFT CANDIDATE BRANCH — not a deployment package.** This branch integrates the three previously isolated local readers with the tested main branch. Use main for the synthetic demo. Do not install or invoke the native readers until local SAP, authorization and privacy acceptance. See [candidate integration](docs/local-reader-integration.md).
+
 **Development preview — synthetic data only.** The default branch contains the integrated demo source, not a released or SAP-runtime-validated product. No live SAP data is accessed and no changes are executed. Repository CI checks metadata, parses ABAP and runs GUI-independent unit scenarios through an off-stack transpiler. This is not native ABAP Unit execution and does not activate the report. Sandbox verification is tracked in [#7](https://github.com/nfloser/SAP-basis-desk/issues/7).
 
 The executable report `ZBD_EXPLORER` is the thin selection/dispatch entry point for 29 global ABAP classes and four interfaces. Separate inventory, migration and transport UI controllers receive the provider interface; a shared SALV class handles flat displays. It makes no RFC calls and changes no SAP data. See [modular architecture](docs/modular-architecture.md) and [object installation order](docs/install-order.md).

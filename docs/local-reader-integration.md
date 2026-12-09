@@ -1,0 +1,7 @@
+# Integrated native reader candidates — not approved
+
+This draft reconciles #31/#33/#35 with the current tested main. Original candidate commits are retained as a merge parent. Their native ABAP sources and policy tests are carried over unchanged. The updated CI includes the three pure policies in off-stack execution, excludes the three native readers from the transpiler, and retains parser checks for every object. The manifest checker retains the original isolation and authorization-order guards; the demo SQL guard excludes only these three named native readers, which are forbidden dependencies of the default application. The portable report remains the same as main.
+
+Candidate-specific install order appears separately after the main catalog; it is not authorization to install. No new UI wiring, no RFC, no actual SAP data is used. Do not merge this draft until local runtime, DDIC/signature, SQL and authorization traces, security and privacy acceptance are complete. Native reader behavior is not executed off-stack.
+
+Individual gates: [role](local-sap-reader.md), [membership](local-membership-reader.md), [assignment](local-assignment-reader.md). The assignment candidate's narrow USR02 group lookup requires explicit local approval or an approved alternative; do not broaden permissions for this prototype. The remote router on main remains unconnected. Earlier PRs are retained for review history; integrate this branch as a whole only after acceptance, not the older branches independently.

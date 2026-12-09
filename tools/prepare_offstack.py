@@ -13,6 +13,7 @@ NATIVE_ONLY = {
     "zcl_bd_gui_explorer", "zcl_bd_gui_basket",
     "zcl_bd_gui_drag", "zcl_bd_drag_payload", "zcl_bd_alv",
     "zcl_bd_ui_inventory", "zcl_bd_ui_migration", "zcl_bd_ui_transport",
+    "zcl_bd_local_role_reader", "zcl_bd_local_member_reader", "zcl_bd_local_assign_reader",
 }
 TEST = re.compile(r"\bMETHODS\s+(\w+)\s+FOR\s+TESTING\b", re.I)
 
