@@ -1020,6 +1020,381 @@ CLASS lcl_transport IMPLEMENTATION.
   ENDMETHOD.
 ENDCLASS.
 
+CLASS lcl_selection DEFINITION FINAL.
+  PUBLIC SECTION.
+    TYPES: BEGIN OF ty_options,
+             mode TYPE c LENGTH 8,
+             system_id TYPE ty_role-system_id,
+             client_input TYPE c LENGTH 3,
+             role_name TYPE ty_role-role_name,
+             user_name TYPE ty_assignment-user_name,
+             key_date TYPE d,
+             right_system TYPE ty_role-system_id,
+             right_client TYPE c LENGTH 3,
+             target_role TYPE ty_role-role_name,
+             request_id TYPE ty_request-request_id,
+             demo_audit TYPE abap_bool,
+             self_review TYPE abap_bool,
+             decision TYPE c LENGTH 1,
+             reason TYPE lcl_demo_audit=>ty_reason,
+             scopes TYPE lcl_batch_migration=>ty_selection,
+           END OF ty_options.
+    CLASS-METHODS validate IMPORTING is_options TYPE ty_options
+                           RETURNING VALUE(rv_error) TYPE string.
+ENDCLASS.
+
+CLASS lcl_selection IMPLEMENTATION.
+
+  METHOD validate.
+    CASE is_options-mode.
+      WHEN 'LIST' OR 'ASSIGN' OR 'CTS' OR 'CTOBJ' OR 'CTCHK' OR 'BATCH'
+        OR 'PLAN' OR 'COMPARE' OR 'USAGE' OR 'MEMBERS'.
+      WHEN OTHERS.
+        rv_error = 'Unknown report mode'.
+        RETURN.
+    ENDCASE.
+    IF is_options-mode <> 'CTS' AND is_options-mode <> 'CTOBJ'
+       AND is_options-mode <> 'CTCHK' AND is_options-request_id IS NOT INITIAL.
+      rv_error = 'Clear request field outside transport modes'.
+    ELSEIF is_options-mode <> 'BATCH' AND is_options-scopes IS NOT INITIAL.
+      rv_error = 'Clear batch scope selection outside batch mode'.
+    ELSEIF is_options-demo_audit = abap_true AND is_options-mode <> 'PLAN'.
+      rv_error = 'Demo audit is available only in migration preview mode'.
+    ELSEIF is_options-demo_audit = abap_false AND ( is_options-self_review = abap_true
+        OR is_options-decision IS NOT INITIAL OR is_options-reason IS NOT INITIAL ).
+      rv_error = 'Enable demo audit or clear its decision fields'.
+    ELSEIF is_options-demo_audit = abap_true AND is_options-decision IS INITIAL
+       AND ( is_options-self_review = abap_true OR is_options-reason IS NOT INITIAL ).
+      rv_error = 'Choose A or R, or clear actor and reason for submission only'.
+    ELSEIF is_options-mode <> 'PLAN' AND is_options-mode <> 'BATCH'
+       AND is_options-mode <> 'CTCHK' AND is_options-target_role IS NOT INITIAL.
+      rv_error = 'Clear new role field outside migration preview modes'.
+    ELSEIF is_options-mode <> 'COMPARE'
+       AND ( is_options-right_system IS NOT INITIAL OR is_options-right_client IS NOT INITIAL ).
+      rv_error = 'Clear comparison target fields outside comparison mode'.
+    ELSEIF is_options-mode <> 'ASSIGN' AND is_options-user_name IS NOT INITIAL.
+      rv_error = 'User filter is available only in assignment mode'.
+    ENDIF.
+  ENDMETHOD.
+ENDCLASS.
+
+CLASS lcl_alv DEFINITION FINAL.
+  PUBLIC SECTION.
+    CLASS-METHODS show IMPORTING iv_title TYPE lvc_title
+                                 iv_optimize TYPE abap_bool DEFAULT abap_false
+                       CHANGING ct_table TYPE STANDARD TABLE.
+ENDCLASS.
+
+CLASS lcl_alv IMPLEMENTATION.
+
+  METHOD show.
+    TRY.
+        cl_salv_table=>factory( IMPORTING r_salv_table = DATA(lo_alv)
+                                CHANGING t_table = ct_table ).
+        lo_alv->get_display_settings( )->set_list_header( iv_title ).
+        lo_alv->get_functions( )->set_all( abap_true ).
+        IF iv_optimize = abap_true.
+          lo_alv->get_columns( )->set_optimize( abap_true ).
+        ENDIF.
+        lo_alv->display( ).
+      CATCH cx_salv_msg INTO DATA(lx_error).
+        MESSAGE lx_error->get_text( ) TYPE 'E'.
+    ENDTRY.
+  ENDMETHOD.
+ENDCLASS.
+
+CLASS lcl_ui_inventory DEFINITION FINAL.
+  PUBLIC SECTION.
+    CLASS-METHODS assignments IMPORTING io_provider TYPE REF TO lif_inventory
+                                    is_options TYPE lcl_selection=>ty_options.
+    CLASS-METHODS compare IMPORTING io_provider TYPE REF TO lif_inventory
+                                    is_options TYPE lcl_selection=>ty_options.
+    CLASS-METHODS memberships IMPORTING io_provider TYPE REF TO lif_inventory
+                                    is_options TYPE lcl_selection=>ty_options.
+    CLASS-METHODS list_roles IMPORTING io_provider TYPE REF TO lif_inventory
+                                    is_options TYPE lcl_selection=>ty_options
+                         RETURNING VALUE(rt_roles) TYPE ty_roles.
+ENDCLASS.
+
+CLASS lcl_ui_inventory IMPLEMENTATION.
+  METHOD assignments.
+    IF is_options-role_name IS INITIAL AND is_options-user_name IS INITIAL.
+      MESSAGE 'Enter an exact role or user name for assignment analysis' TYPE 'E'.
+    ENDIF.
+    IF lcl_assignments=>valid_date( is_options-key_date ) = abap_false.
+      MESSAGE 'Enter a valid reference date' TYPE 'E'.
+    ENDIF.
+    IF ( is_options-system_id IS INITIAL AND is_options-client_input IS NOT INITIAL )
+       OR ( is_options-system_id IS NOT INITIAL AND is_options-client_input IS INITIAL ).
+      MESSAGE 'Enter both system and client or leave both empty' TYPE 'E'.
+    ENDIF.
+    DATA(lt_assignment_roles) = io_provider->list_roles( ).
+    DATA(lt_assignments) = io_provider->list_assignments( ).
+    DATA lt_assignment_rows TYPE lcl_assignments=>ty_rows.
+    DATA lv_assignment_scope TYPE string.
+    IF is_options-system_id IS INITIAL.
+      lv_assignment_scope = 'all demo scopes'.
+      lt_assignment_rows = lcl_assignments=>find(
+        it_roles = lt_assignment_roles it_assignments = lt_assignments
+        iv_as_of = is_options-key_date iv_user = is_options-user_name iv_role = is_options-role_name ).
+    ELSE.
+      IF strlen( is_options-client_input ) <> 3 OR is_options-client_input CN '0123456789'.
+        MESSAGE 'Enter a three-digit client' TYPE 'E'.
+      ENDIF.
+      DATA lv_assignment_client TYPE ty_role-client_id.
+      lv_assignment_client = is_options-client_input.
+      READ TABLE lt_assignment_roles TRANSPORTING NO FIELDS
+        WITH KEY system_id = is_options-system_id client_id = lv_assignment_client.
+      IF sy-subrc <> 0.
+        MESSAGE 'Unknown system/client in synthetic inventory' TYPE 'E'.
+      ENDIF.
+      lv_assignment_scope = |{ is_options-system_id }/{ is_options-client_input }|.
+      lt_assignment_rows = lcl_assignments=>find(
+        it_roles = lt_assignment_roles it_assignments = lt_assignments
+        iv_as_of = is_options-key_date iv_user = is_options-user_name iv_role = is_options-role_name
+        iv_system = is_options-system_id iv_client = lv_assignment_client ).
+    ENDIF.
+    IF lt_assignment_rows IS INITIAL.
+      MESSAGE 'No matching demo assignment records' TYPE 'S'.
+    ENDIF.
+    DATA(lv_assign_title) = CONV lvc_title( |Demo assignments: { lv_assignment_scope } @ { is_options-key_date DATE = ISO }| ).
+    lcl_alv=>show( EXPORTING iv_title = lv_assign_title iv_optimize = abap_true
+                      CHANGING ct_table = lt_assignment_rows ).
+  ENDMETHOD.
+
+  METHOD compare.
+    DATA(lo_search) = NEW lcl_search( io_provider ).
+    IF is_options-system_id IS INITIAL OR is_options-right_system IS INITIAL
+       OR strlen( is_options-client_input ) <> 3 OR is_options-client_input CN '0123456789'
+       OR strlen( is_options-right_client ) <> 3 OR is_options-right_client CN '0123456789'.
+      MESSAGE 'Enter both systems and three-digit clients' TYPE 'E'.
+    ENDIF.
+    DATA(lt_left) = lo_search->find( iv_system = is_options-system_id iv_client = CONV #( is_options-client_input ) ).
+    DATA(lt_right) = lo_search->find( iv_system = is_options-right_system iv_client = CONV #( is_options-right_client ) ).
+    IF lt_left IS INITIAL OR lt_right IS INITIAL.
+      MESSAGE 'Unknown system/client in synthetic inventory' TYPE 'E'.
+    ENDIF.
+    IF is_options-role_name IS NOT INITIAL.
+      DELETE lt_left WHERE role_name <> is_options-role_name.
+      DELETE lt_right WHERE role_name <> is_options-role_name.
+    ENDIF.
+    DATA lt_rows TYPE STANDARD TABLE OF lcl_compare=>ty_row WITH EMPTY KEY.
+    lt_rows = lcl_compare=>compare( it_left = lt_left it_right = lt_right ).
+    DATA(lv_header) = CONV lvc_title(
+    |Demo roles: { is_options-system_id }/{ is_options-client_input } vs { is_options-right_system }/{ is_options-right_client }| ).
+    lcl_alv=>show( EXPORTING iv_title = lv_header
+                      CHANGING ct_table = lt_rows ).
+  ENDMETHOD.
+
+  METHOD memberships.
+    IF is_options-role_name IS INITIAL.
+      MESSAGE 'Enter an exact role name for membership analysis' TYPE 'E'.
+    ENDIF.
+    IF ( is_options-system_id IS INITIAL AND is_options-client_input IS NOT INITIAL )
+       OR ( is_options-system_id IS NOT INITIAL AND is_options-client_input IS INITIAL ).
+      MESSAGE 'Enter both system and client or leave both empty' TYPE 'E'.
+    ENDIF.
+    DATA(lt_inventory) = io_provider->list_roles( ).
+    DATA(lt_links) = io_provider->list_memberships( ).
+    DATA lt_members TYPE lcl_memberships=>ty_rows.
+    IF is_options-system_id IS INITIAL.
+      lt_members = lcl_memberships=>find(
+        it_roles = lt_inventory it_links = lt_links iv_role = is_options-role_name iv_reverse = xsdbool( is_options-mode = 'USAGE' ) ).
+    ELSE.
+      IF strlen( is_options-client_input ) <> 3 OR is_options-client_input CN '0123456789'.
+        MESSAGE 'Enter a three-digit client' TYPE 'E'.
+      ENDIF.
+      DATA lv_client TYPE ty_role-client_id.
+      lv_client = is_options-client_input.
+      READ TABLE lt_inventory TRANSPORTING NO FIELDS
+        WITH KEY system_id = is_options-system_id client_id = lv_client.
+      IF sy-subrc <> 0.
+        MESSAGE 'Unknown system/client in synthetic inventory' TYPE 'E'.
+      ENDIF.
+      lt_members = lcl_memberships=>find(
+        it_roles = lt_inventory it_links = lt_links iv_role = is_options-role_name iv_reverse = xsdbool( is_options-mode = 'USAGE' )
+        iv_system = is_options-system_id iv_client = lv_client ).
+    ENDIF.
+    DATA lv_scope TYPE string.
+    IF is_options-system_id IS INITIAL.
+      lv_scope = 'all demo scopes'.
+    ELSE.
+      lv_scope = |{ is_options-system_id }/{ is_options-client_input }|.
+    ENDIF.
+    DATA lv_mode TYPE string.
+    IF is_options-mode = 'USAGE'.
+      lv_mode = 'Where-used'.
+    ELSE.
+      lv_mode = 'Members'.
+    ENDIF.
+    DATA(lv_members_header) = CONV lvc_title( |{ lv_mode }: { is_options-role_name } ({ lv_scope })| ).
+    IF lt_members IS INITIAL.
+      MESSAGE 'No matching demo membership links' TYPE 'S'.
+    ENDIF.
+    lcl_alv=>show( EXPORTING iv_title = lv_members_header iv_optimize = abap_true
+                      CHANGING ct_table = lt_members ).
+  ENDMETHOD.
+
+  METHOD list_roles.
+    DATA(lo_search) = NEW lcl_search( io_provider ).
+    IF is_options-client_input IS INITIAL.
+      rt_roles = lo_search->find( iv_system = is_options-system_id iv_role = is_options-role_name ).
+    ELSE.
+      IF strlen( is_options-client_input ) <> 3 OR is_options-client_input CN '0123456789'.
+        MESSAGE 'Enter a three-digit client' TYPE 'E'.
+      ENDIF.
+      rt_roles = lo_search->find( iv_system = is_options-system_id iv_client = CONV #( is_options-client_input ) iv_role = is_options-role_name ).
+    ENDIF.
+  ENDMETHOD.
+ENDCLASS.
+
+CLASS lcl_ui_migration DEFINITION FINAL.
+  PUBLIC SECTION.
+    CLASS-METHODS single IMPORTING io_provider TYPE REF TO lif_inventory
+                                    is_options TYPE lcl_selection=>ty_options.
+    CLASS-METHODS batch IMPORTING io_provider TYPE REF TO lif_inventory
+                                    is_options TYPE lcl_selection=>ty_options.
+ENDCLASS.
+
+CLASS lcl_ui_migration IMPLEMENTATION.
+  METHOD single.
+    IF is_options-system_id IS INITIAL OR strlen( is_options-client_input ) <> 3 OR is_options-client_input CN '0123456789'
+       OR is_options-role_name IS INITIAL OR is_options-target_role IS INITIAL
+       OR lcl_assignments=>valid_date( is_options-key_date ) = abap_false.
+      MESSAGE 'Enter explicit system/client, old/new role and valid key date' TYPE 'E'.
+    ENDIF.
+    DATA(lt_plan) = lcl_migration=>preview(
+      it_roles = io_provider->list_roles( )
+      it_links = io_provider->list_memberships( )
+      it_assignments = io_provider->list_assignments( )
+      iv_system = is_options-system_id iv_client = CONV #( is_options-client_input )
+      iv_old = is_options-role_name iv_new = is_options-target_role iv_date = is_options-key_date ).
+    DATA lo_audit TYPE REF TO lcl_demo_audit.
+    IF is_options-demo_audit = abap_true.
+      lo_audit = NEW lcl_demo_audit( lt_plan ).
+    ENDIF.
+    lcl_alv=>show( EXPORTING iv_title = 'BasisDesk - migration PREVIEW only' iv_optimize = abap_true
+                      CHANGING ct_table = lt_plan ).
+    IF lo_audit IS BOUND.
+      IF is_options-decision IS NOT INITIAL.
+        DATA(lv_actor) = lcl_demo_audit=>c_reviewer.
+        IF is_options-self_review = abap_true.
+          lv_actor = lcl_demo_audit=>c_author.
+        ENDIF.
+        DATA(lt_current_plan) = lcl_migration=>preview(
+          it_roles = io_provider->list_roles( )
+          it_links = io_provider->list_memberships( )
+          it_assignments = io_provider->list_assignments( )
+          iv_system = is_options-system_id iv_client = CONV #( is_options-client_input )
+          iv_old = is_options-role_name iv_new = is_options-target_role iv_date = is_options-key_date ).
+        DATA(lv_decision_ok) = lo_audit->decide(
+          it_current = lt_current_plan iv_actor = lv_actor
+          iv_decision = is_options-decision iv_reason = is_options-reason ).
+        IF lv_decision_ok = abap_false.
+          MESSAGE 'Demo decision refused; see history' TYPE 'S' DISPLAY LIKE 'W'.
+        ENDIF.
+      ENDIF.
+      DATA(lt_history) = lo_audit->history( ).
+      lcl_alv=>show( EXPORTING iv_title = 'BasisDesk - DEMO audit, not SAP approval' iv_optimize = abap_true
+                        CHANGING ct_table = lt_history ).
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD batch.
+    IF is_options-system_id IS NOT INITIAL OR is_options-client_input IS NOT INITIAL.
+      MESSAGE 'Use S_SCOPE only for batch system/client selection' TYPE 'E'.
+    ENDIF.
+    IF is_options-role_name IS INITIAL OR is_options-target_role IS INITIAL
+       OR lcl_assignments=>valid_date( is_options-key_date ) = abap_false.
+      MESSAGE 'Enter old/new role and valid key date' TYPE 'E'.
+    ENDIF.
+    DATA lt_batch_scopes TYPE lcl_batch_migration=>ty_scopes.
+    DATA lv_scope_error TYPE string.
+    lcl_batch_migration=>validate_selection(
+      EXPORTING it_selection = is_options-scopes
+      IMPORTING et_scopes = lt_batch_scopes ev_error = lv_scope_error ).
+    IF lv_scope_error IS NOT INITIAL.
+      MESSAGE lv_scope_error TYPE 'E'.
+    ENDIF.
+    DATA(lt_batch_steps) = lcl_batch_migration=>preview(
+      it_roles = io_provider->list_roles( )
+      it_links = io_provider->list_memberships( )
+      it_assignments = io_provider->list_assignments( )
+      it_scopes = lt_batch_scopes iv_old = is_options-role_name iv_new = is_options-target_role iv_date = is_options-key_date ).
+    lcl_alv=>show( EXPORTING iv_title = 'BasisDesk - batch PREVIEW only' iv_optimize = abap_true
+                      CHANGING ct_table = lt_batch_steps ).
+  ENDMETHOD.
+ENDCLASS.
+
+CLASS lcl_ui_transport DEFINITION FINAL.
+  PUBLIC SECTION.
+    CLASS-METHODS run IMPORTING io_provider TYPE REF TO lif_inventory
+                                    is_options TYPE lcl_selection=>ty_options.
+ENDCLASS.
+
+CLASS lcl_ui_transport IMPLEMENTATION.
+  METHOD run.
+    IF ( is_options-system_id IS INITIAL AND is_options-client_input IS NOT INITIAL )
+       OR ( is_options-system_id IS NOT INITIAL AND is_options-client_input IS INITIAL ).
+      MESSAGE 'Enter both source system and client or leave both empty' TYPE 'E'.
+    ENDIF.
+    DATA lv_ct_client TYPE ty_role-client_id.
+    IF is_options-system_id IS NOT INITIAL.
+      IF strlen( is_options-client_input ) <> 3 OR is_options-client_input CN '0123456789'.
+        MESSAGE 'Enter a three-digit client' TYPE 'E'.
+      ENDIF.
+      lv_ct_client = is_options-client_input.
+    ENDIF.
+    DATA(lt_requests) = io_provider->list_requests( ).
+    DATA(lt_ct_objects) = io_provider->list_cts_objects( ).
+    DATA(lt_imports) = io_provider->list_imports( ).
+    IF is_options-mode = 'CTS'.
+      IF is_options-role_name IS NOT INITIAL.
+        MESSAGE 'Role filter is available in transport object or check mode' TYPE 'E'.
+      ENDIF.
+      DATA lt_overview TYPE lcl_transport=>ty_overviews.
+      IF is_options-system_id IS INITIAL.
+        lt_overview = lcl_transport=>overview(
+          it_requests = lt_requests it_imports = lt_imports iv_request = is_options-request_id ).
+      ELSE.
+        lt_overview = lcl_transport=>overview(
+          it_requests = lt_requests it_imports = lt_imports iv_request = is_options-request_id
+          iv_system = is_options-system_id iv_client = lv_ct_client ).
+      ENDIF.
+      IF lt_overview IS INITIAL.
+        MESSAGE 'No matching synthetic transport requests' TYPE 'S'.
+      ENDIF.
+      lcl_alv=>show( EXPORTING iv_title = 'BasisDesk - DEMO transport inventory' iv_optimize = abap_true
+                        CHANGING ct_table = lt_overview ).
+    ELSEIF is_options-mode = 'CTOBJ'.
+      DATA lt_object_rows TYPE STANDARD TABLE OF ty_cts_object WITH EMPTY KEY.
+      IF is_options-system_id IS INITIAL.
+        lt_object_rows = lcl_transport=>objects(
+          it_objects = lt_ct_objects iv_request = is_options-request_id iv_role = is_options-role_name ).
+      ELSE.
+        lt_object_rows = lcl_transport=>objects(
+          it_objects = lt_ct_objects iv_request = is_options-request_id iv_role = is_options-role_name
+          iv_system = is_options-system_id iv_client = lv_ct_client ).
+      ENDIF.
+      IF lt_object_rows IS INITIAL.
+        MESSAGE 'No matching synthetic transport objects' TYPE 'S'.
+      ENDIF.
+      lcl_alv=>show( EXPORTING iv_title = 'BasisDesk - DEMO transport objects' iv_optimize = abap_true
+                        CHANGING ct_table = lt_object_rows ).
+    ELSE.
+      IF is_options-system_id IS INITIAL OR is_options-request_id IS INITIAL OR is_options-role_name IS INITIAL OR is_options-target_role IS INITIAL.
+        MESSAGE 'Enter source scope, deletion request and old/new role' TYPE 'E'.
+      ENDIF.
+      DATA(lt_ct_checks) = lcl_transport=>check_delete(
+        it_requests = lt_requests it_objects = lt_ct_objects it_imports = lt_imports
+        iv_system = is_options-system_id iv_client = lv_ct_client iv_request = is_options-request_id
+        iv_old = is_options-role_name iv_new = is_options-target_role ).
+      lcl_alv=>show( EXPORTING iv_title = 'BasisDesk - DEMO import evidence only' iv_optimize = abap_true
+                        CHANGING ct_table = lt_ct_checks ).
+    ENDIF.
+  ENDMETHOD.
+ENDCLASS.
+
 CLASS ltc_integration DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
   PRIVATE SECTION.
     METHODS shared_inventory FOR TESTING.
@@ -2127,6 +2502,57 @@ CLASS ltc_transport IMPLEMENTATION.
   ENDMETHOD.
 ENDCLASS.
 
+CLASS ltc_selection DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
+  PRIVATE SECTION.
+    METHODS valid_list FOR TESTING.
+    METHODS invalid_mode FOR TESTING.
+    METHODS stale_filters FOR TESTING.
+    METHODS audit_isolation FOR TESTING.
+    METHODS valid_batch FOR TESTING.
+    METHODS valid_transport_check FOR TESTING.
+ENDCLASS.
+
+CLASS ltc_selection IMPLEMENTATION.
+  METHOD valid_list.
+    cl_abap_unit_assert=>assert_initial( lcl_selection=>validate(
+      VALUE #( mode = 'LIST' system_id = 'DEV' client_input = '100' role_name = 'DEMO_READER' ) ) ).
+  ENDMETHOD.
+  METHOD invalid_mode.
+    cl_abap_unit_assert=>assert_not_initial( lcl_selection=>validate( VALUE #( mode = 'UNKNOWN' ) ) ).
+  ENDMETHOD.
+  METHOD stale_filters.
+    cl_abap_unit_assert=>assert_not_initial( lcl_selection=>validate(
+      VALUE #( mode = 'LIST' request_id = 'DEVK900001' ) ) ).
+    cl_abap_unit_assert=>assert_not_initial( lcl_selection=>validate(
+      VALUE #( mode = 'LIST' scopes = VALUE #( ( sign = 'I' option = 'EQ' low = 'DEV/100' ) ) ) ) ).
+    cl_abap_unit_assert=>assert_not_initial( lcl_selection=>validate(
+      VALUE #( mode = 'LIST' target_role = 'DEMO_NEW' ) ) ).
+    cl_abap_unit_assert=>assert_not_initial( lcl_selection=>validate(
+      VALUE #( mode = 'LIST' right_system = 'QAS' ) ) ).
+    cl_abap_unit_assert=>assert_not_initial( lcl_selection=>validate(
+      VALUE #( mode = 'LIST' user_name = 'DEMO_USER01' ) ) ).
+  ENDMETHOD.
+  METHOD audit_isolation.
+    cl_abap_unit_assert=>assert_not_initial( lcl_selection=>validate(
+      VALUE #( mode = 'BATCH' demo_audit = abap_true ) ) ).
+    cl_abap_unit_assert=>assert_not_initial( lcl_selection=>validate(
+      VALUE #( mode = 'PLAN' decision = 'A' ) ) ).
+    cl_abap_unit_assert=>assert_not_initial( lcl_selection=>validate(
+      VALUE #( mode = 'PLAN' demo_audit = abap_true reason = 'No decision' ) ) ).
+    cl_abap_unit_assert=>assert_initial( lcl_selection=>validate(
+      VALUE #( mode = 'PLAN' demo_audit = abap_true decision = 'A' reason = 'Demo' ) ) ).
+  ENDMETHOD.
+  METHOD valid_batch.
+    cl_abap_unit_assert=>assert_initial( lcl_selection=>validate(
+      VALUE #( mode = 'BATCH' target_role = 'DEMO_NEW'
+        scopes = VALUE #( ( sign = 'I' option = 'EQ' low = 'DEV/100' ) ) ) ) ).
+  ENDMETHOD.
+  METHOD valid_transport_check.
+    cl_abap_unit_assert=>assert_initial( lcl_selection=>validate(
+      VALUE #( mode = 'CTCHK' request_id = 'DEVK900002' target_role = 'DEMO_NEW' ) ) ).
+  ENDMETHOD.
+ENDCLASS.
+
 DATA gv_scope TYPE lcl_batch_migration=>ty_scope_key.
 
 PARAMETERS: p_sys TYPE c LENGTH 3,
@@ -2155,369 +2581,53 @@ PARAMETERS: p_audit AS CHECKBOX,
 PARAMETERS p_req TYPE ty_request-request_id.
 
 START-OF-SELECTION.
-  IF p_cts = abap_false AND p_ctobj = abap_false AND p_ctchk = abap_false
-     AND p_req IS NOT INITIAL.
-    MESSAGE 'Clear request field outside transport modes' TYPE 'E'.
-  ENDIF.
-  IF p_batch = abap_false AND s_scope[] IS NOT INITIAL.
-    MESSAGE 'Clear batch scope selection outside batch mode' TYPE 'E'.
-  ENDIF.
-  IF p_audit = abap_true AND p_plan = abap_false.
-    MESSAGE 'Demo audit is available only in migration preview mode' TYPE 'E'.
-  ENDIF.
-  IF p_audit = abap_false AND ( p_self = abap_true OR p_dec IS NOT INITIAL OR p_reason IS NOT INITIAL ).
-    MESSAGE 'Enable demo audit or clear its decision fields' TYPE 'E'.
-  ENDIF.
-  IF p_audit = abap_true AND p_dec IS INITIAL AND ( p_self = abap_true OR p_reason IS NOT INITIAL ).
-    MESSAGE 'Choose A or R, or clear actor and reason for submission only' TYPE 'E'.
-  ENDIF.
-  IF p_plan = abap_false AND p_batch = abap_false AND p_ctchk = abap_false AND p_new IS NOT INITIAL.
-    MESSAGE 'Clear new role field outside migration preview modes' TYPE 'E'.
-  ENDIF.
-  IF p_cmp = abap_false AND ( p_rsys IS NOT INITIAL OR p_rclnt IS NOT INITIAL ).
-    MESSAGE 'Clear comparison target fields outside comparison mode' TYPE 'E'.
-  ENDIF.
-  DATA(lo_search) = NEW lcl_search( NEW lcl_demo( ) ).
+  DATA ls_options TYPE lcl_selection=>ty_options.
+  ls_options = VALUE #( mode = 'LIST' system_id = p_sys client_input = p_clnt
+    role_name = p_role user_name = p_user key_date = p_date
+    right_system = p_rsys right_client = p_rclnt target_role = p_new
+    request_id = p_req demo_audit = p_audit self_review = p_self
+    decision = p_dec reason = p_reason scopes = s_scope[] ).
   IF p_assign = abap_true.
-    IF p_role IS INITIAL AND p_user IS INITIAL.
-      MESSAGE 'Enter an exact role or user name for assignment analysis' TYPE 'E'.
-    ENDIF.
-    IF lcl_assignments=>valid_date( p_date ) = abap_false.
-      MESSAGE 'Enter a valid reference date' TYPE 'E'.
-    ENDIF.
-    IF ( p_sys IS INITIAL AND p_clnt IS NOT INITIAL )
-       OR ( p_sys IS NOT INITIAL AND p_clnt IS INITIAL ).
-      MESSAGE 'Enter both system and client or leave both empty' TYPE 'E'.
-    ENDIF.
-    DATA(lo_assignment_demo) = NEW lcl_demo( ).
-    DATA(lt_assignment_roles) = lo_assignment_demo->lif_inventory~list_roles( ).
-    DATA(lt_assignments) = lo_assignment_demo->lif_inventory~list_assignments( ).
-    DATA lt_assignment_rows TYPE lcl_assignments=>ty_rows.
-    DATA lv_assignment_scope TYPE string.
-    IF p_sys IS INITIAL.
-      lv_assignment_scope = 'all demo scopes'.
-      lt_assignment_rows = lcl_assignments=>find(
-        it_roles = lt_assignment_roles it_assignments = lt_assignments
-        iv_as_of = p_date iv_user = p_user iv_role = p_role ).
-    ELSE.
-      IF strlen( p_clnt ) <> 3 OR p_clnt CN '0123456789'.
-        MESSAGE 'Enter a three-digit client' TYPE 'E'.
-      ENDIF.
-      DATA lv_assignment_client TYPE ty_role-client_id.
-      lv_assignment_client = p_clnt.
-      READ TABLE lt_assignment_roles TRANSPORTING NO FIELDS
-        WITH KEY system_id = p_sys client_id = lv_assignment_client.
-      IF sy-subrc <> 0.
-        MESSAGE 'Unknown system/client in synthetic inventory' TYPE 'E'.
-      ENDIF.
-      lv_assignment_scope = |{ p_sys }/{ p_clnt }|.
-      lt_assignment_rows = lcl_assignments=>find(
-        it_roles = lt_assignment_roles it_assignments = lt_assignments
-        iv_as_of = p_date iv_user = p_user iv_role = p_role
-        iv_system = p_sys iv_client = lv_assignment_client ).
-    ENDIF.
-    IF lt_assignment_rows IS INITIAL.
-      MESSAGE 'No matching demo assignment records' TYPE 'S'.
-    ENDIF.
-    TRY.
-        cl_salv_table=>factory( IMPORTING r_salv_table = DATA(lo_assign_alv)
-                                CHANGING t_table = lt_assignment_rows ).
-        DATA(lv_assign_title) = CONV lvc_title( |Demo assignments: { lv_assignment_scope } @ { p_date DATE = ISO }| ).
-        lo_assign_alv->get_display_settings( )->set_list_header( lv_assign_title ).
-        lo_assign_alv->get_functions( )->set_all( abap_true ).
-        lo_assign_alv->get_columns( )->set_optimize( abap_true ).
-        lo_assign_alv->display( ).
-      CATCH cx_salv_msg INTO DATA(lx_assign_error).
-        MESSAGE lx_assign_error->get_text( ) TYPE 'E'.
-    ENDTRY.
-    RETURN.
+    ls_options-mode = 'ASSIGN'.
+  ELSEIF p_cts = abap_true.
+    ls_options-mode = 'CTS'.
+  ELSEIF p_ctobj = abap_true.
+    ls_options-mode = 'CTOBJ'.
+  ELSEIF p_ctchk = abap_true.
+    ls_options-mode = 'CTCHK'.
+  ELSEIF p_batch = abap_true.
+    ls_options-mode = 'BATCH'.
+  ELSEIF p_plan = abap_true.
+    ls_options-mode = 'PLAN'.
+  ELSEIF p_cmp = abap_true.
+    ls_options-mode = 'COMPARE'.
+  ELSEIF p_usage = abap_true.
+    ls_options-mode = 'USAGE'.
+  ELSEIF p_memb = abap_true.
+    ls_options-mode = 'MEMBERS'.
   ENDIF.
-  IF p_user IS NOT INITIAL.
-    MESSAGE 'User filter is available only in assignment mode' TYPE 'E'.
+  DATA(lv_error) = lcl_selection=>validate( ls_options ).
+  IF lv_error IS NOT INITIAL.
+    MESSAGE lv_error TYPE 'E'.
   ENDIF.
-  IF p_cts = abap_true OR p_ctobj = abap_true OR p_ctchk = abap_true.
-    IF ( p_sys IS INITIAL AND p_clnt IS NOT INITIAL )
-       OR ( p_sys IS NOT INITIAL AND p_clnt IS INITIAL ).
-      MESSAGE 'Enter both source system and client or leave both empty' TYPE 'E'.
-    ENDIF.
-    DATA lv_ct_client TYPE ty_role-client_id.
-    IF p_sys IS NOT INITIAL.
-      IF strlen( p_clnt ) <> 3 OR p_clnt CN '0123456789'.
-        MESSAGE 'Enter a three-digit client' TYPE 'E'.
-      ENDIF.
-      lv_ct_client = p_clnt.
-    ENDIF.
-    DATA(lo_ct_demo) = NEW lcl_demo( ).
-    DATA(lt_requests) = lo_ct_demo->lif_inventory~list_requests( ).
-    DATA(lt_ct_objects) = lo_ct_demo->lif_inventory~list_cts_objects( ).
-    DATA(lt_imports) = lo_ct_demo->lif_inventory~list_imports( ).
-    IF p_cts = abap_true.
-      IF p_role IS NOT INITIAL.
-        MESSAGE 'Role filter is available in transport object or check mode' TYPE 'E'.
-      ENDIF.
-      DATA lt_overview TYPE lcl_transport=>ty_overviews.
-      IF p_sys IS INITIAL.
-        lt_overview = lcl_transport=>overview(
-          it_requests = lt_requests it_imports = lt_imports iv_request = p_req ).
-      ELSE.
-        lt_overview = lcl_transport=>overview(
-          it_requests = lt_requests it_imports = lt_imports iv_request = p_req
-          iv_system = p_sys iv_client = lv_ct_client ).
-      ENDIF.
-      IF lt_overview IS INITIAL.
-        MESSAGE 'No matching synthetic transport requests' TYPE 'S'.
-      ENDIF.
-      TRY.
-          cl_salv_table=>factory( IMPORTING r_salv_table = DATA(lo_cts_alv)
-                                  CHANGING t_table = lt_overview ).
-          lo_cts_alv->get_display_settings( )->set_list_header( 'BasisDesk - DEMO transport inventory' ).
-          lo_cts_alv->get_functions( )->set_all( abap_true ).
-          lo_cts_alv->get_columns( )->set_optimize( abap_true ).
-          lo_cts_alv->display( ).
-        CATCH cx_salv_msg INTO DATA(lx_cts_error).
-          MESSAGE lx_cts_error->get_text( ) TYPE 'E'.
-      ENDTRY.
-    ELSEIF p_ctobj = abap_true.
-      DATA lt_object_rows TYPE STANDARD TABLE OF ty_cts_object WITH EMPTY KEY.
-      IF p_sys IS INITIAL.
-        lt_object_rows = lcl_transport=>objects(
-          it_objects = lt_ct_objects iv_request = p_req iv_role = p_role ).
-      ELSE.
-        lt_object_rows = lcl_transport=>objects(
-          it_objects = lt_ct_objects iv_request = p_req iv_role = p_role
-          iv_system = p_sys iv_client = lv_ct_client ).
-      ENDIF.
-      IF lt_object_rows IS INITIAL.
-        MESSAGE 'No matching synthetic transport objects' TYPE 'S'.
-      ENDIF.
-      TRY.
-          cl_salv_table=>factory( IMPORTING r_salv_table = DATA(lo_ctobj_alv)
-                                  CHANGING t_table = lt_object_rows ).
-          lo_ctobj_alv->get_display_settings( )->set_list_header( 'BasisDesk - DEMO transport objects' ).
-          lo_ctobj_alv->get_functions( )->set_all( abap_true ).
-          lo_ctobj_alv->get_columns( )->set_optimize( abap_true ).
-          lo_ctobj_alv->display( ).
-        CATCH cx_salv_msg INTO DATA(lx_ctobj_error).
-          MESSAGE lx_ctobj_error->get_text( ) TYPE 'E'.
-      ENDTRY.
-    ELSE.
-      IF p_sys IS INITIAL OR p_req IS INITIAL OR p_role IS INITIAL OR p_new IS INITIAL.
-        MESSAGE 'Enter source scope, deletion request and old/new role' TYPE 'E'.
-      ENDIF.
-      DATA(lt_ct_checks) = lcl_transport=>check_delete(
-        it_requests = lt_requests it_objects = lt_ct_objects it_imports = lt_imports
-        iv_system = p_sys iv_client = lv_ct_client iv_request = p_req
-        iv_old = p_role iv_new = p_new ).
-      TRY.
-          cl_salv_table=>factory( IMPORTING r_salv_table = DATA(lo_ctchk_alv)
-                                  CHANGING t_table = lt_ct_checks ).
-          lo_ctchk_alv->get_display_settings( )->set_list_header( 'BasisDesk - DEMO import evidence only' ).
-          lo_ctchk_alv->get_functions( )->set_all( abap_true ).
-          lo_ctchk_alv->get_columns( )->set_optimize( abap_true ).
-          lo_ctchk_alv->display( ).
-        CATCH cx_salv_msg INTO DATA(lx_ctchk_error).
-          MESSAGE lx_ctchk_error->get_text( ) TYPE 'E'.
-      ENDTRY.
-    ENDIF.
-    RETURN.
-  ENDIF.
-  IF p_batch = abap_true.
-    IF p_sys IS NOT INITIAL OR p_clnt IS NOT INITIAL.
-      MESSAGE 'Use S_SCOPE only for batch system/client selection' TYPE 'E'.
-    ENDIF.
-    IF p_role IS INITIAL OR p_new IS INITIAL
-       OR lcl_assignments=>valid_date( p_date ) = abap_false.
-      MESSAGE 'Enter old/new role and valid key date' TYPE 'E'.
-    ENDIF.
-    DATA lt_batch_scopes TYPE lcl_batch_migration=>ty_scopes.
-    DATA lv_scope_error TYPE string.
-    lcl_batch_migration=>validate_selection(
-      EXPORTING it_selection = s_scope[]
-      IMPORTING et_scopes = lt_batch_scopes ev_error = lv_scope_error ).
-    IF lv_scope_error IS NOT INITIAL.
-      MESSAGE lv_scope_error TYPE 'E'.
-    ENDIF.
-    DATA(lo_batch_demo) = NEW lcl_demo( ).
-    DATA(lt_batch_steps) = lcl_batch_migration=>preview(
-      it_roles = lo_batch_demo->lif_inventory~list_roles( )
-      it_links = lo_batch_demo->lif_inventory~list_memberships( )
-      it_assignments = lo_batch_demo->lif_inventory~list_assignments( )
-      it_scopes = lt_batch_scopes iv_old = p_role iv_new = p_new iv_date = p_date ).
-    TRY.
-        cl_salv_table=>factory( IMPORTING r_salv_table = DATA(lo_batch_alv)
-                                CHANGING t_table = lt_batch_steps ).
-        lo_batch_alv->get_display_settings( )->set_list_header( 'BasisDesk - batch PREVIEW only' ).
-        lo_batch_alv->get_functions( )->set_all( abap_true ).
-        lo_batch_alv->get_columns( )->set_optimize( abap_true ).
-        lo_batch_alv->display( ).
-      CATCH cx_salv_msg INTO DATA(lx_batch_error).
-        MESSAGE lx_batch_error->get_text( ) TYPE 'E'.
-    ENDTRY.
-    RETURN.
-  ENDIF.
-  IF p_plan = abap_true.
-    IF p_sys IS INITIAL OR strlen( p_clnt ) <> 3 OR p_clnt CN '0123456789'
-       OR p_role IS INITIAL OR p_new IS INITIAL
-       OR lcl_assignments=>valid_date( p_date ) = abap_false.
-      MESSAGE 'Enter explicit system/client, old/new role and valid key date' TYPE 'E'.
-    ENDIF.
-    DATA(lo_plan_demo) = NEW lcl_demo( ).
-    DATA(lt_plan) = lcl_migration=>preview(
-      it_roles = lo_plan_demo->lif_inventory~list_roles( )
-      it_links = lo_plan_demo->lif_inventory~list_memberships( )
-      it_assignments = lo_plan_demo->lif_inventory~list_assignments( )
-      iv_system = p_sys iv_client = CONV #( p_clnt )
-      iv_old = p_role iv_new = p_new iv_date = p_date ).
-    DATA lo_audit TYPE REF TO lcl_demo_audit.
-    IF p_audit = abap_true.
-      lo_audit = NEW lcl_demo_audit( lt_plan ).
-    ENDIF.
-    TRY.
-        cl_salv_table=>factory( IMPORTING r_salv_table = DATA(lo_plan_alv)
-                                CHANGING t_table = lt_plan ).
-        lo_plan_alv->get_display_settings( )->set_list_header( 'BasisDesk - migration PREVIEW only' ).
-        lo_plan_alv->get_functions( )->set_all( abap_true ).
-        lo_plan_alv->get_columns( )->set_optimize( abap_true ).
-        lo_plan_alv->display( ).
-      CATCH cx_salv_msg INTO DATA(lx_plan_error).
-        MESSAGE lx_plan_error->get_text( ) TYPE 'E'.
-    ENDTRY.
-    IF lo_audit IS BOUND.
-      IF p_dec IS NOT INITIAL.
-        DATA(lv_actor) = lcl_demo_audit=>c_reviewer.
-        IF p_self = abap_true.
-          lv_actor = lcl_demo_audit=>c_author.
-        ENDIF.
-        DATA(lt_current_plan) = lcl_migration=>preview(
-          it_roles = lo_plan_demo->lif_inventory~list_roles( )
-          it_links = lo_plan_demo->lif_inventory~list_memberships( )
-          it_assignments = lo_plan_demo->lif_inventory~list_assignments( )
-          iv_system = p_sys iv_client = CONV #( p_clnt )
-          iv_old = p_role iv_new = p_new iv_date = p_date ).
-        DATA(lv_decision_ok) = lo_audit->decide(
-          it_current = lt_current_plan iv_actor = lv_actor
-          iv_decision = p_dec iv_reason = p_reason ).
-        IF lv_decision_ok = abap_false.
-          MESSAGE 'Demo decision refused; see history' TYPE 'S' DISPLAY LIKE 'W'.
-        ENDIF.
-      ENDIF.
-      DATA(lt_history) = lo_audit->history( ).
-      TRY.
-          cl_salv_table=>factory( IMPORTING r_salv_table = DATA(lo_history_alv)
-                                  CHANGING t_table = lt_history ).
-          lo_history_alv->get_display_settings( )->set_list_header( 'BasisDesk - DEMO audit, not SAP approval' ).
-          lo_history_alv->get_functions( )->set_all( abap_true ).
-          lo_history_alv->get_columns( )->set_optimize( abap_true ).
-          lo_history_alv->display( ).
-        CATCH cx_salv_msg INTO DATA(lx_history_error).
-          MESSAGE lx_history_error->get_text( ) TYPE 'E'.
-      ENDTRY.
-    ENDIF.
-    RETURN.
-  ENDIF.
-  IF p_cmp = abap_true.
-    IF p_sys IS INITIAL OR p_rsys IS INITIAL
-       OR strlen( p_clnt ) <> 3 OR p_clnt CN '0123456789'
-       OR strlen( p_rclnt ) <> 3 OR p_rclnt CN '0123456789'.
-      MESSAGE 'Enter both systems and three-digit clients' TYPE 'E'.
-    ENDIF.
-    DATA(lt_left) = lo_search->find( iv_system = p_sys iv_client = CONV #( p_clnt ) ).
-    DATA(lt_right) = lo_search->find( iv_system = p_rsys iv_client = CONV #( p_rclnt ) ).
-    IF lt_left IS INITIAL OR lt_right IS INITIAL.
-      MESSAGE 'Unknown system/client in synthetic inventory' TYPE 'E'.
-    ENDIF.
-    IF p_role IS NOT INITIAL.
-      DELETE lt_left WHERE role_name <> p_role.
-      DELETE lt_right WHERE role_name <> p_role.
-    ENDIF.
-    DATA lt_rows TYPE STANDARD TABLE OF lcl_compare=>ty_row WITH EMPTY KEY.
-    lt_rows = lcl_compare=>compare( it_left = lt_left it_right = lt_right ).
-    TRY.
-        cl_salv_table=>factory( IMPORTING r_salv_table = DATA(lo_compare_alv)
-                                CHANGING t_table = lt_rows ).
-        DATA(lv_header) = CONV lvc_title(
-          |Demo roles: { p_sys }/{ p_clnt } vs { p_rsys }/{ p_rclnt }| ).
-        lo_compare_alv->get_display_settings( )->set_list_header( lv_header ).
-        lo_compare_alv->get_functions( )->set_all( abap_true ).
-        lo_compare_alv->display( ).
-      CATCH cx_salv_msg INTO DATA(lx_compare_error).
-        MESSAGE lx_compare_error->get_text( ) TYPE 'E'.
-    ENDTRY.
-    RETURN.
-  ENDIF.
-  IF p_usage = abap_true OR p_memb = abap_true.
-    IF p_role IS INITIAL.
-      MESSAGE 'Enter an exact role name for membership analysis' TYPE 'E'.
-    ENDIF.
-    IF ( p_sys IS INITIAL AND p_clnt IS NOT INITIAL )
-       OR ( p_sys IS NOT INITIAL AND p_clnt IS INITIAL ).
-      MESSAGE 'Enter both system and client or leave both empty' TYPE 'E'.
-    ENDIF.
-    DATA(lo_demo) = NEW lcl_demo( ).
-    DATA(lt_inventory) = lo_demo->lif_inventory~list_roles( ).
-    DATA(lt_links) = lo_demo->lif_inventory~list_memberships( ).
-    DATA lt_members TYPE lcl_memberships=>ty_rows.
-    IF p_sys IS INITIAL.
-      lt_members = lcl_memberships=>find(
-        it_roles = lt_inventory it_links = lt_links iv_role = p_role iv_reverse = p_usage ).
-    ELSE.
-      IF strlen( p_clnt ) <> 3 OR p_clnt CN '0123456789'.
-        MESSAGE 'Enter a three-digit client' TYPE 'E'.
-      ENDIF.
-      DATA lv_client TYPE ty_role-client_id.
-      lv_client = p_clnt.
-      READ TABLE lt_inventory TRANSPORTING NO FIELDS
-        WITH KEY system_id = p_sys client_id = lv_client.
-      IF sy-subrc <> 0.
-        MESSAGE 'Unknown system/client in synthetic inventory' TYPE 'E'.
-      ENDIF.
-      lt_members = lcl_memberships=>find(
-        it_roles = lt_inventory it_links = lt_links iv_role = p_role iv_reverse = p_usage
-        iv_system = p_sys iv_client = lv_client ).
-    ENDIF.
-    DATA lv_scope TYPE string.
-    IF p_sys IS INITIAL.
-      lv_scope = 'all demo scopes'.
-    ELSE.
-      lv_scope = |{ p_sys }/{ p_clnt }|.
-    ENDIF.
-    DATA lv_mode TYPE string.
-    IF p_usage = abap_true.
-      lv_mode = 'Where-used'.
-    ELSE.
-      lv_mode = 'Members'.
-    ENDIF.
-    DATA(lv_members_header) = CONV lvc_title( |{ lv_mode }: { p_role } ({ lv_scope })| ).
-    IF lt_members IS INITIAL.
-      MESSAGE 'No matching demo membership links' TYPE 'S'.
-    ENDIF.
-    TRY.
-        cl_salv_table=>factory( IMPORTING r_salv_table = DATA(lo_members_alv)
-                                CHANGING t_table = lt_members ).
-        lo_members_alv->get_display_settings( )->set_list_header( lv_members_header ).
-        lo_members_alv->get_functions( )->set_all( abap_true ).
-        lo_members_alv->get_columns( )->set_optimize( abap_true ).
-        lo_members_alv->display( ).
-      CATCH cx_salv_msg INTO DATA(lx_members_error).
-        MESSAGE lx_members_error->get_text( ) TYPE 'E'.
-    ENDTRY.
-    RETURN.
-  ENDIF.
-  DATA lt_result TYPE ty_roles.
-  IF p_clnt IS INITIAL.
-    lt_result = lo_search->find( iv_system = p_sys iv_role = p_role ).
-  ELSE.
-    IF strlen( p_clnt ) <> 3 OR p_clnt CN '0123456789'.
-      MESSAGE 'Enter a three-digit client' TYPE 'E'.
-    ENDIF.
-    lt_result = lo_search->find( iv_system = p_sys iv_client = CONV #( p_clnt ) iv_role = p_role ).
-  ENDIF.
-  TRY.
-      cl_salv_table=>factory( IMPORTING r_salv_table = DATA(lo_alv)
-                             CHANGING t_table = lt_result ).
-      lo_alv->get_display_settings( )->set_list_header( 'BasisDesk - synthetic demo only' ).
-      lo_alv->get_functions( )->set_all( abap_true ).
-      lo_alv->display( ).
-    CATCH cx_salv_msg INTO DATA(lx_error).
-      MESSAGE lx_error->get_text( ) TYPE 'E'.
-  ENDTRY.
+  DATA lo_provider TYPE REF TO lif_inventory.
+  lo_provider = NEW lcl_demo( ).
+  CASE ls_options-mode.
+    WHEN 'ASSIGN'.
+      lcl_ui_inventory=>assignments( io_provider = lo_provider is_options = ls_options ).
+    WHEN 'CTS' OR 'CTOBJ' OR 'CTCHK'.
+      lcl_ui_transport=>run( io_provider = lo_provider is_options = ls_options ).
+    WHEN 'BATCH'.
+      lcl_ui_migration=>batch( io_provider = lo_provider is_options = ls_options ).
+    WHEN 'PLAN'.
+      lcl_ui_migration=>single( io_provider = lo_provider is_options = ls_options ).
+    WHEN 'COMPARE'.
+      lcl_ui_inventory=>compare( io_provider = lo_provider is_options = ls_options ).
+    WHEN 'USAGE' OR 'MEMBERS'.
+      lcl_ui_inventory=>memberships( io_provider = lo_provider is_options = ls_options ).
+    WHEN 'LIST'.
+      DATA(lt_result) = lcl_ui_inventory=>list_roles(
+        io_provider = lo_provider is_options = ls_options ).
+      lcl_alv=>show( EXPORTING iv_title = 'BasisDesk - synthetic demo only'
+                        CHANGING ct_table = lt_result ).
+  ENDCASE.

@@ -43,3 +43,5 @@ Synthetic provider records preserve source/request and target identities. Reques
 ## Global repository objects
 
 The canonical implementation is now modular: global type and inventory interfaces, independent domain classes, separate class test includes and a UI-only report. See [modular architecture](modular-architecture.md). The single-report descriptions above are historical development slices; the portable report is a generated optional sandbox artifact.
+
+The report delegates mode-specific presentation to inventory, migration and transport controllers; a shared selection validator and SALV presentation class centralize cross-mode checks and table display. The controllers receive the inventory provider interface from the composition root in the report.
