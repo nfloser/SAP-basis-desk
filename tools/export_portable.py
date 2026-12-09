@@ -37,6 +37,7 @@ def render() -> str:
     modules = json.loads((ROOT / "tools/modules.json").read_text(encoding="utf-8"))
     names = {m["global"]: m["local"] for m in modules}
     names["zif_bd_inventory"] = "lif_inventory"
+    names["zif_bd_role_reader"] = "lif_role_reader"
     pattern = re.compile(r"\b(" + "|".join(names) + r")\b")
 
     def read(name):
@@ -46,7 +47,7 @@ def render() -> str:
         source = pattern.sub(lambda m: names[m.group(0)], source.replace("zif_bd_types=>", ""))
         source = re.sub(r"^CLASS (lcl_\w+) DEFINITION PUBLIC FINAL CREATE PUBLIC\.",
                         r"CLASS \1 DEFINITION FINAL.", source, flags=re.M)
-        return source.replace("INTERFACE lif_inventory PUBLIC.", "INTERFACE lif_inventory.")
+        return re.sub(r"^INTERFACE (lif_\w+) PUBLIC\.", r"INTERFACE \1.", source, flags=re.M)
 
     types = read("zif_bd_types.intf.abap").splitlines()
     if types[0] != "INTERFACE zif_bd_types PUBLIC." or types[-1] != "ENDINTERFACE.":
@@ -56,7 +57,7 @@ def render() -> str:
     report = read("zbd_explorer.prog.abap")
     if not report.startswith("REPORT zbd_explorer.\n\n"):
         raise ValueError("Unexpected report header")
-    parts = ["REPORT zbd_explorer.\n", shared, localize(read("zif_bd_inventory.intf.abap"))]
+    parts = ["REPORT zbd_explorer.\n", shared, localize(read("zif_bd_inventory.intf.abap")), localize(read("zif_bd_role_reader.intf.abap"))]
     parts += [localize(read(m["global"] + ".clas.abap")) for m in included]
     parts += [localize(read(m["global"] + ".clas.testclasses.abap")) for m in included if m["tests"]]
     parts += [strip_tree(localize(report.split("\n\n", 1)[1]))]

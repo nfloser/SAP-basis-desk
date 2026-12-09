@@ -86,8 +86,9 @@ START-OF-SELECTION.
     WHEN 'USAGE' OR 'MEMBERS'.
       zcl_bd_ui_inventory=>memberships( io_provider = lo_provider is_options = ls_options ).
     WHEN 'LIST'.
+      DATA(lo_reader) = NEW zcl_bd_demo_role_reader( lo_provider ).
       DATA(lt_result) = zcl_bd_ui_inventory=>list_roles(
-        io_provider = lo_provider is_options = ls_options ).
+        io_provider = lo_provider io_reader = lo_reader is_options = ls_options ).
 * BEGIN OPTIONAL TREE
       IF p_tree = abap_true AND sy-batch = abap_false.
         go_explorer = NEW zcl_bd_gui_explorer( ).

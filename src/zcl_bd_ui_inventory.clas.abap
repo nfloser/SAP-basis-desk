@@ -7,6 +7,7 @@ CLASS zcl_bd_ui_inventory DEFINITION PUBLIC FINAL CREATE PUBLIC.
     CLASS-METHODS memberships IMPORTING io_provider TYPE REF TO zif_bd_inventory
                                     is_options TYPE zcl_bd_selection=>ty_options.
     CLASS-METHODS list_roles IMPORTING io_provider TYPE REF TO zif_bd_inventory
+                                    io_reader TYPE REF TO zif_bd_role_reader
                                     is_options TYPE zcl_bd_selection=>ty_options
                          RETURNING VALUE(rt_roles) TYPE zif_bd_types=>ty_roles.
 ENDCLASS.
@@ -131,6 +132,28 @@ CLASS zcl_bd_ui_inventory IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD list_roles.
+    IF is_options-system_id IS NOT INITIAL AND is_options-client_input IS NOT INITIAL
+       AND is_options-role_name IS NOT INITIAL.
+      DATA(ls_result) = zcl_bd_scoped_read=>read(
+        io_reader = io_reader
+        is_query = VALUE #( system_id = is_options-system_id
+          client_id = is_options-client_input role_name = is_options-role_name ) ).
+      CASE ls_result-status.
+        WHEN zif_bd_role_reader=>c_found.
+          rt_roles = ls_result-roles.
+        WHEN zif_bd_role_reader=>c_empty.
+          MESSAGE 'No matching role in the selected demo scope' TYPE 'S'.
+        WHEN zif_bd_role_reader=>c_denied.
+          MESSAGE 'Role read denied; no result returned' TYPE 'E'.
+        WHEN zif_bd_role_reader=>c_unavailable.
+          MESSAGE 'Selected scope unavailable; role existence unknown' TYPE 'E'.
+        WHEN zif_bd_role_reader=>c_invalid.
+          MESSAGE 'Enter exact system, three-digit client and role' TYPE 'E'.
+        WHEN OTHERS.
+          MESSAGE 'Role read failed; role existence unknown' TYPE 'E'.
+      ENDCASE.
+      RETURN.
+    ENDIF.
     DATA(lo_search) = NEW zcl_bd_role_search( io_provider ).
     IF is_options-client_input IS INITIAL.
       rt_roles = lo_search->find( iv_system = is_options-system_id iv_role = is_options-role_name ).

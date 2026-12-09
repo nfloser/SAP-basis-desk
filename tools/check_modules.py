@@ -26,7 +26,9 @@ def main():
         assert xml.findtext(".//VSEOCLASS/CLSNAME") == name.upper()
         assert (xml.findtext(".//VSEOCLASS/WITH_UNIT_TESTS") == "X") == m["tests"]
         assert not re.search(r"^CLASS lcl_", source, re.M), "Local domain class in global source"
-    for name in ("zif_bd_types", "zif_bd_inventory"):
+    interfaces = {"zif_bd_types", "zif_bd_inventory", "zif_bd_role_reader"}
+    assert {p.name.removesuffix(".intf.abap") for p in SRC.glob("*.intf.abap")} == interfaces
+    for name in sorted(interfaces):
         assert (SRC / (name + ".intf.abap")).exists()
         xml = ET.parse(SRC / (name + ".intf.xml"))
         assert xml.findtext(".//VSEOINTERF/CLSNAME") == name.upper()
@@ -34,7 +36,7 @@ def main():
     assert not re.search(r"^(CLASS|INTERFACE) ", report, re.M), "Domain definitions in report"
     for file in [ROOT / ".abapgit.xml", *SRC.glob("*.xml")]:
         ET.parse(file)
-    print(f"Validated {len(modules)} global classes, 2 interfaces and {len(actual_tests)} test includes.")
+    print(f"Validated {len(modules)} global classes, {len(interfaces)} interfaces and {len(actual_tests)} test includes.")
 
 
 if __name__ == "__main__":
