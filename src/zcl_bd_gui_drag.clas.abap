@@ -1,9 +1,10 @@
 CLASS zcl_bd_gui_drag DEFINITION PUBLIC FINAL CREATE PUBLIC.
   PUBLIC SECTION.
+    TYPES ty_native_nodes TYPE STANDARD TABLE OF mtreesnode WITH EMPTY KEY.
     METHODS prepare IMPORTING io_tree TYPE REF TO cl_gui_simple_tree
                               it_roles TYPE zcl_bd_landscape=>ty_role_nodes
                     EXPORTING ev_ok TYPE abap_bool
-                    CHANGING ct_nodes TYPE zcl_bd_landscape=>ty_nodes.
+                    CHANGING ct_nodes TYPE ty_native_nodes.
     METHODS pending RETURNING VALUE(rs_entry) TYPE zcl_bd_role_workspace=>ty_entry.
     METHODS take RETURNING VALUE(rs_entry) TYPE zcl_bd_role_workspace=>ty_entry.
     METHODS release.
@@ -24,7 +25,7 @@ CLASS zcl_bd_gui_drag IMPLEMENTATION.
     IF io_tree IS NOT BOUND.
       RETURN.
     ENDIF.
-    DATA lt_nodes TYPE zcl_bd_landscape=>ty_nodes.
+    DATA lt_nodes TYPE ty_native_nodes.
     lt_nodes = ct_nodes.
     DATA lt_entries TYPE zcl_bd_role_workspace=>ty_entries.
     LOOP AT it_roles INTO DATA(ls_map).
@@ -67,7 +68,7 @@ CLASS zcl_bd_gui_drag IMPLEMENTATION.
         ENDLOOP.
         APPEND VALUE #( node_key = zcl_bd_drop_selection=>c_target
           relatkey = 'ALL' relatship = cl_gui_simple_tree=>relat_last_child
-          text = 'Drop single role here (demo basket)' dragdropid = lv_target ) TO lt_nodes.
+          text = 'Drop role here (demo basket)' dragdropid = lv_target ) TO lt_nodes.
         mo_tree = io_tree.
         SET HANDLER me->on_drag me->on_drop FOR mo_tree.
         ct_nodes = lt_nodes.

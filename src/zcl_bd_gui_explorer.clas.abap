@@ -11,7 +11,7 @@ CLASS zcl_bd_gui_explorer DEFINITION PUBLIC FINAL CREATE PUBLIC.
     DATA mt_inventory TYPE zif_bd_types=>ty_roles.
     DATA mt_links TYPE zif_bd_types=>ty_memberships.
     DATA mt_assignments TYPE zif_bd_types=>ty_assignments.
-    DATA mt_nodes TYPE zcl_bd_landscape=>ty_nodes.
+    DATA mt_nodes TYPE zcl_bd_gui_drag=>ty_native_nodes.
     DATA mt_role_nodes TYPE zcl_bd_landscape=>ty_role_nodes.
     DATA mt_detail TYPE zcl_bd_role_detail=>ty_rows.
     DATA mv_date TYPE d.
@@ -57,11 +57,21 @@ CLASS zcl_bd_gui_explorer IMPLEMENTATION.
         mt_assignments = io_provider->list_assignments( ).
         mv_date = iv_date.
         mo_workspace = NEW zcl_bd_role_workspace( ).
+        DATA lt_model_nodes TYPE zcl_bd_landscape=>ty_nodes.
         zcl_bd_landscape=>role_nodes( EXPORTING it_roles = mt_roles
-          IMPORTING et_nodes = mt_nodes et_role_nodes = mt_role_nodes ev_valid = DATA(lv_valid) ).
+          IMPORTING et_nodes = lt_model_nodes et_role_nodes = mt_role_nodes ev_valid = DATA(lv_valid) ).
         IF lv_valid = abap_false.
+          release_controls( ).
           RETURN.
         ENDIF.
+        CLEAR mt_nodes.
+        LOOP AT lt_model_nodes INTO DATA(ls_model).
+          DATA(ls_native) = CORRESPONDING mtreesnode( ls_model ).
+          IF ls_native-relatkey IS NOT INITIAL.
+            ls_native-relatship = cl_gui_simple_tree=>relat_last_child.
+          ENDIF.
+          APPEND ls_native TO mt_nodes.
+        ENDLOOP.
         DATA lt_keys TYPE zcl_bd_navigation=>ty_keys.
         DATA lt_role_keys TYPE zcl_bd_navigation=>ty_keys.
         LOOP AT mt_nodes INTO DATA(ls_node).
