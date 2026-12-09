@@ -72,6 +72,30 @@ INTERFACE lif_inventory.
   METHODS list_imports RETURNING VALUE(rt_imports) TYPE ty_imports.
 ENDINTERFACE.
 
+INTERFACE lif_role_reader.
+  TYPES ty_status TYPE c LENGTH 12.
+  CONSTANTS c_found TYPE ty_status VALUE 'FOUND'.
+  CONSTANTS c_empty TYPE ty_status VALUE 'EMPTY'.
+  CONSTANTS c_denied TYPE ty_status VALUE 'DENIED'.
+  CONSTANTS c_unavailable TYPE ty_status VALUE 'UNAVAILABLE'.
+  CONSTANTS c_invalid TYPE ty_status VALUE 'INVALID'.
+  CONSTANTS c_error TYPE ty_status VALUE 'ERROR'.
+
+  TYPES: BEGIN OF ty_query,
+           system_id TYPE ty_role-system_id,
+           client_id TYPE c LENGTH 3,
+           role_name TYPE ty_role-role_name,
+         END OF ty_query,
+         BEGIN OF ty_result,
+           query TYPE ty_query,
+           status TYPE ty_status,
+           roles TYPE ty_roles,
+         END OF ty_result.
+
+  METHODS read_role IMPORTING is_query TYPE ty_query
+                    RETURNING VALUE(rs_result) TYPE ty_result.
+ENDINTERFACE.
+
 CLASS lcl_demo DEFINITION FINAL.
   PUBLIC SECTION.
     INTERFACES lif_inventory.
@@ -1100,6 +1124,116 @@ CLASS lcl_alv IMPLEMENTATION.
       CATCH cx_salv_msg INTO DATA(lx_error).
         MESSAGE lx_error->get_text( ) TYPE 'E'.
     ENDTRY.
+  ENDMETHOD.
+ENDCLASS.
+
+CLASS lcl_scoped_read DEFINITION FINAL.
+  PUBLIC SECTION.
+    CLASS-METHODS valid_query IMPORTING is_query TYPE lif_role_reader=>ty_query
+                              RETURNING VALUE(rv_valid) TYPE abap_bool.
+    CLASS-METHODS read IMPORTING io_reader TYPE REF TO lif_role_reader
+                                 is_query TYPE lif_role_reader=>ty_query
+                       RETURNING VALUE(rs_result) TYPE lif_role_reader=>ty_result.
+ENDCLASS.
+
+CLASS lcl_scoped_read IMPLEMENTATION.
+  METHOD valid_query.
+    rv_valid = abap_false.
+    IF strlen( is_query-system_id ) <> 3
+       OR is_query-system_id(1) CN 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+       OR is_query-system_id+1(2) CN 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
+       OR strlen( is_query-client_id ) <> 3
+       OR is_query-client_id CN '0123456789'
+       OR is_query-role_name IS INITIAL
+       OR is_query-role_name CA '*+?'.
+      RETURN.
+    ENDIF.
+    rv_valid = abap_true.
+  ENDMETHOD.
+
+  METHOD read.
+    rs_result-query = is_query.
+    rs_result-status = lif_role_reader=>c_invalid.
+    IF valid_query( is_query ) = abap_false.
+      RETURN.
+    ENDIF.
+    rs_result-status = lif_role_reader=>c_error.
+    IF io_reader IS NOT BOUND.
+      RETURN.
+    ENDIF.
+    TRY.
+        DATA(ls_response) = io_reader->read_role( is_query ).
+      CATCH cx_root.
+        RETURN.
+    ENDTRY.
+    IF ls_response-query <> is_query.
+      RETURN.
+    ENDIF.
+    CASE ls_response-status.
+      WHEN lif_role_reader=>c_found.
+        IF lines( ls_response-roles ) <> 1.
+          RETURN.
+        ENDIF.
+        READ TABLE ls_response-roles INDEX 1 INTO DATA(ls_role).
+        IF ls_role-system_id <> is_query-system_id
+           OR ls_role-client_id <> is_query-client_id
+           OR ls_role-role_name <> is_query-role_name
+           OR ( ls_role-role_kind <> 'SINGLE' AND ls_role-role_kind <> 'COMPOSITE' ).
+          RETURN.
+        ENDIF.
+      WHEN lif_role_reader=>c_empty OR lif_role_reader=>c_denied
+        OR lif_role_reader=>c_unavailable OR lif_role_reader=>c_error
+        OR lif_role_reader=>c_invalid.
+        IF ls_response-roles IS NOT INITIAL.
+          RETURN.
+        ENDIF.
+      WHEN OTHERS.
+        RETURN.
+    ENDCASE.
+    rs_result = ls_response.
+  ENDMETHOD.
+ENDCLASS.
+
+CLASS lcl_demo_role_reader DEFINITION FINAL.
+  PUBLIC SECTION.
+    INTERFACES lif_role_reader.
+    METHODS constructor IMPORTING io_inventory TYPE REF TO lif_inventory.
+  PRIVATE SECTION.
+    DATA mo_inventory TYPE REF TO lif_inventory.
+ENDCLASS.
+
+CLASS lcl_demo_role_reader IMPLEMENTATION.
+  METHOD constructor.
+    mo_inventory = io_inventory.
+  ENDMETHOD.
+
+  METHOD lif_role_reader~read_role.
+    rs_result-query = is_query.
+    rs_result-status = lif_role_reader=>c_invalid.
+    IF lcl_scoped_read=>valid_query( is_query ) = abap_false.
+      RETURN.
+    ENDIF.
+    rs_result-status = lif_role_reader=>c_error.
+    IF mo_inventory IS NOT BOUND.
+      RETURN.
+    ENDIF.
+
+    " Explicit synthetic scope catalogue; availability is not inferred from role rows.
+    IF NOT ( ( is_query-system_id = 'DEV' AND
+               ( is_query-client_id = '100' OR is_query-client_id = '200' ) )
+             OR ( is_query-system_id = 'QAS' AND is_query-client_id = '100' ) ).
+      rs_result-status = lif_role_reader=>c_unavailable.
+      RETURN.
+    ENDIF.
+    DATA(lo_search) = NEW lcl_search( mo_inventory ).
+    rs_result-roles = lo_search->find(
+      iv_system = is_query-system_id iv_client = CONV #( is_query-client_id )
+      iv_role = is_query-role_name ).
+    IF rs_result-roles IS INITIAL.
+      rs_result-status = lif_role_reader=>c_empty.
+    ELSE.
+      rs_result-status = lif_role_reader=>c_found.
+    ENDIF.
   ENDMETHOD.
 ENDCLASS.
 
@@ -2550,6 +2684,181 @@ CLASS ltc_selection IMPLEMENTATION.
   METHOD valid_transport_check.
     cl_abap_unit_assert=>assert_initial( lcl_selection=>validate(
       VALUE #( mode = 'CTCHK' request_id = 'DEVK900002' target_role = 'DEMO_NEW' ) ) ).
+  ENDMETHOD.
+ENDCLASS.
+
+CLASS ltc_role_reader_double DEFINITION FINAL.
+  PUBLIC SECTION.
+    INTERFACES lif_role_reader.
+    DATA response TYPE lif_role_reader=>ty_result.
+    DATA calls TYPE i.
+ENDCLASS.
+CLASS ltc_role_reader_double IMPLEMENTATION.
+  METHOD lif_role_reader~read_role.
+    calls = calls + 1.
+    rs_result = response.
+  ENDMETHOD.
+ENDCLASS.
+
+CLASS ltc_scoped_read DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
+  PRIVATE SECTION.
+    DATA ms_query TYPE lif_role_reader=>ty_query.
+    DATA mo_double TYPE REF TO ltc_role_reader_double.
+    METHODS setup.
+    METHODS found FOR TESTING.
+    METHODS empty FOR TESTING.
+    METHODS denied FOR TESTING.
+    METHODS unavailable FOR TESTING.
+    METHODS invalid_input FOR TESTING.
+    METHODS client_zero FOR TESTING.
+    METHODS wrong_scope FOR TESTING.
+    METHODS wrong_row FOR TESTING.
+    METHODS duplicate_rows FOR TESTING.
+    METHODS unknown_status FOR TESTING.
+    METHODS failure_with_data FOR TESTING.
+    METHODS found_without_data FOR TESTING.
+    METHODS unbound_reader FOR TESTING.
+    METHODS wrong_kind FOR TESTING.
+ENDCLASS.
+
+CLASS ltc_scoped_read IMPLEMENTATION.
+  METHOD setup.
+    ms_query = VALUE #( system_id = 'DEV' client_id = '100' role_name = 'DEMO_READER' ).
+    mo_double = NEW ltc_role_reader_double( ).
+    mo_double->response = VALUE #( query = ms_query status = lif_role_reader=>c_found
+      roles = VALUE #( ( system_id = 'DEV' client_id = '100'
+                         role_name = 'DEMO_READER' role_kind = 'SINGLE' ) ) ).
+  ENDMETHOD.
+  METHOD found.
+    DATA(ls_result) = lcl_scoped_read=>read( io_reader = mo_double is_query = ms_query ).
+    cl_abap_unit_assert=>assert_equals( act = ls_result exp = mo_double->response ).
+    cl_abap_unit_assert=>assert_equals( act = mo_double->calls exp = 1 ).
+  ENDMETHOD.
+  METHOD empty.
+    CLEAR mo_double->response-roles.
+    mo_double->response-status = lif_role_reader=>c_empty.
+    DATA(ls_result) = lcl_scoped_read=>read( io_reader = mo_double is_query = ms_query ).
+    cl_abap_unit_assert=>assert_equals( act = ls_result exp = mo_double->response ).
+  ENDMETHOD.
+  METHOD denied.
+    CLEAR mo_double->response-roles.
+    mo_double->response-status = lif_role_reader=>c_denied.
+    DATA(ls_result) = lcl_scoped_read=>read( io_reader = mo_double is_query = ms_query ).
+    cl_abap_unit_assert=>assert_equals( act = ls_result-status exp = 'DENIED' ).
+    cl_abap_unit_assert=>assert_initial( ls_result-roles ).
+  ENDMETHOD.
+  METHOD unavailable.
+    CLEAR mo_double->response-roles.
+    mo_double->response-status = lif_role_reader=>c_unavailable.
+    DATA(ls_result) = lcl_scoped_read=>read( io_reader = mo_double is_query = ms_query ).
+    cl_abap_unit_assert=>assert_equals( act = ls_result-status exp = 'UNAVAILABLE' ).
+  ENDMETHOD.
+  METHOD invalid_input.
+    TYPES ty_queries TYPE STANDARD TABLE OF lif_role_reader=>ty_query WITH EMPTY KEY.
+    DATA(lt_queries) = VALUE ty_queries(
+      ( system_id = 'DEV' role_name = 'DEMO_READER' )
+      ( system_id = 'DEV' client_id = 'A00' role_name = 'DEMO_READER' )
+      ( system_id = 'DE' client_id = '100' role_name = 'DEMO_READER' )
+      ( system_id = 'DEV' client_id = '100' role_name = 'DEMO*' )
+      ( system_id = 'DEV' client_id = '100' ) ).
+    LOOP AT lt_queries INTO DATA(ls_query).
+      DATA(ls_result) = lcl_scoped_read=>read( io_reader = mo_double is_query = ls_query ).
+      cl_abap_unit_assert=>assert_equals( act = ls_result-status exp = 'INVALID' ).
+    ENDLOOP.
+    cl_abap_unit_assert=>assert_initial( mo_double->calls ).
+  ENDMETHOD.
+  METHOD client_zero.
+    ms_query-client_id = '000'.
+    mo_double->response-query = ms_query.
+    mo_double->response-roles[ 1 ]-client_id = '000'.
+    DATA(ls_result) = lcl_scoped_read=>read( io_reader = mo_double is_query = ms_query ).
+    cl_abap_unit_assert=>assert_equals( act = ls_result-status exp = 'FOUND' ).
+  ENDMETHOD.
+  METHOD wrong_scope.
+    mo_double->response-query-system_id = 'QAS'.
+    DATA(ls_result) = lcl_scoped_read=>read( io_reader = mo_double is_query = ms_query ).
+    cl_abap_unit_assert=>assert_equals( act = ls_result-status exp = 'ERROR' ).
+    cl_abap_unit_assert=>assert_equals( act = ls_result-query exp = ms_query ).
+    cl_abap_unit_assert=>assert_initial( ls_result-roles ).
+  ENDMETHOD.
+  METHOD wrong_row.
+    mo_double->response-roles[ 1 ]-client_id = '200'.
+    DATA(ls_result) = lcl_scoped_read=>read( io_reader = mo_double is_query = ms_query ).
+    cl_abap_unit_assert=>assert_equals( act = ls_result-status exp = 'ERROR' ).
+    mo_double->response-roles[ 1 ]-client_id = '100'.
+    mo_double->response-roles[ 1 ]-role_name = 'OTHER'.
+    ls_result = lcl_scoped_read=>read( io_reader = mo_double is_query = ms_query ).
+    cl_abap_unit_assert=>assert_equals( act = ls_result-status exp = 'ERROR' ).
+    cl_abap_unit_assert=>assert_initial( ls_result-roles ).
+  ENDMETHOD.
+  METHOD duplicate_rows.
+    DATA(ls_role) = mo_double->response-roles[ 1 ].
+    APPEND ls_role TO mo_double->response-roles.
+    DATA(ls_result) = lcl_scoped_read=>read( io_reader = mo_double is_query = ms_query ).
+    cl_abap_unit_assert=>assert_equals( act = ls_result-status exp = 'ERROR' ).
+    cl_abap_unit_assert=>assert_initial( ls_result-roles ).
+  ENDMETHOD.
+  METHOD unknown_status.
+    CLEAR mo_double->response-roles.
+    mo_double->response-status = 'MYSTERY'.
+    DATA(ls_result) = lcl_scoped_read=>read( io_reader = mo_double is_query = ms_query ).
+    cl_abap_unit_assert=>assert_equals( act = ls_result-status exp = 'ERROR' ).
+  ENDMETHOD.
+  METHOD failure_with_data.
+    mo_double->response-status = lif_role_reader=>c_denied.
+    DATA(ls_result) = lcl_scoped_read=>read( io_reader = mo_double is_query = ms_query ).
+    cl_abap_unit_assert=>assert_equals( act = ls_result-status exp = 'ERROR' ).
+    cl_abap_unit_assert=>assert_initial( ls_result-roles ).
+  ENDMETHOD.
+  METHOD found_without_data.
+    CLEAR mo_double->response-roles.
+    DATA(ls_result) = lcl_scoped_read=>read( io_reader = mo_double is_query = ms_query ).
+    cl_abap_unit_assert=>assert_equals( act = ls_result-status exp = 'ERROR' ).
+  ENDMETHOD.
+  METHOD unbound_reader.
+    DATA lo_reader TYPE REF TO lif_role_reader.
+    DATA(ls_result) = lcl_scoped_read=>read( io_reader = lo_reader is_query = ms_query ).
+    cl_abap_unit_assert=>assert_equals( act = ls_result-status exp = 'ERROR' ).
+  ENDMETHOD.
+  METHOD wrong_kind.
+    mo_double->response-roles[ 1 ]-role_kind = 'UNKNOWN'.
+    DATA(ls_result) = lcl_scoped_read=>read( io_reader = mo_double is_query = ms_query ).
+    cl_abap_unit_assert=>assert_equals( act = ls_result-status exp = 'ERROR' ).
+  ENDMETHOD.
+ENDCLASS.
+
+CLASS ltc_demo_role_reader DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
+  PRIVATE SECTION.
+    METHODS known_role FOR TESTING.
+    METHODS missing_role FOR TESTING.
+    METHODS unknown_scope FOR TESTING.
+    METHODS direct_invalid FOR TESTING.
+ENDCLASS.
+CLASS ltc_demo_role_reader IMPLEMENTATION.
+  METHOD known_role.
+    DATA(lo_reader) = NEW lcl_demo_role_reader( NEW lcl_demo( ) ).
+    DATA(ls_result) = lcl_scoped_read=>read( io_reader = lo_reader
+      is_query = VALUE #( system_id = 'QAS' client_id = '100' role_name = 'DEMO_READER' ) ).
+    cl_abap_unit_assert=>assert_equals( act = ls_result-status exp = 'FOUND' ).
+    cl_abap_unit_assert=>assert_equals( act = lines( ls_result-roles ) exp = 1 ).
+  ENDMETHOD.
+  METHOD missing_role.
+    DATA(lo_reader) = NEW lcl_demo_role_reader( NEW lcl_demo( ) ).
+    DATA(ls_result) = lcl_scoped_read=>read( io_reader = lo_reader
+      is_query = VALUE #( system_id = 'DEV' client_id = '200' role_name = 'DEMO_TEAM' ) ).
+    cl_abap_unit_assert=>assert_equals( act = ls_result-status exp = 'EMPTY' ).
+  ENDMETHOD.
+  METHOD unknown_scope.
+    DATA(lo_reader) = NEW lcl_demo_role_reader( NEW lcl_demo( ) ).
+    DATA(ls_result) = lcl_scoped_read=>read( io_reader = lo_reader
+      is_query = VALUE #( system_id = 'DEV' client_id = '000' role_name = 'DEMO_READER' ) ).
+    cl_abap_unit_assert=>assert_equals( act = ls_result-status exp = 'UNAVAILABLE' ).
+  ENDMETHOD.
+  METHOD direct_invalid.
+    DATA(lo_reader) = NEW lcl_demo_role_reader( NEW lcl_demo( ) ).
+    DATA(ls_result) = lo_reader->lif_role_reader~read_role(
+      VALUE #( system_id = 'DEV' client_id = '100' role_name = '*' ) ).
+    cl_abap_unit_assert=>assert_equals( act = ls_result-status exp = 'INVALID' ).
   ENDMETHOD.
 ENDCLASS.
 

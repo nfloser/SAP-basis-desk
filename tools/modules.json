@@ -78,6 +78,18 @@
     "tests": false
   },
   {
+    "local": "lcl_scoped_read",
+    "global": "zcl_bd_scoped_read",
+    "optional": false,
+    "tests": true
+  },
+  {
+    "local": "lcl_demo_role_reader",
+    "global": "zcl_bd_demo_role_reader",
+    "optional": false,
+    "tests": true
+  },
+  {
     "local": "lcl_ui_inventory",
     "global": "zcl_bd_ui_inventory",
     "optional": false,
