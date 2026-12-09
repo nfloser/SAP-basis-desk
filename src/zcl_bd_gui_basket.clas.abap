@@ -4,6 +4,9 @@ CLASS zcl_bd_gui_basket DEFINITION PUBLIC FINAL CREATE PUBLIC.
                            it_roles TYPE zif_bd_types=>ty_roles
                            it_links TYPE zif_bd_types=>ty_memberships
                            it_assignments TYPE zif_bd_types=>ty_assignments
+                           it_requests TYPE zif_bd_types=>ty_requests
+                           it_objects TYPE zif_bd_types=>ty_cts_objects
+                           it_imports TYPE zif_bd_types=>ty_imports
                            iv_date TYPE d
                  RETURNING VALUE(rv_ok) TYPE abap_bool.
     METHODS stage IMPORTING is_role TYPE zif_bd_types=>ty_role.
@@ -23,7 +26,11 @@ CLASS zcl_bd_gui_basket DEFINITION PUBLIC FINAL CREATE PUBLIC.
     DATA mt_roles TYPE zif_bd_types=>ty_roles.
     DATA mt_links TYPE zif_bd_types=>ty_memberships.
     DATA mt_assign TYPE zif_bd_types=>ty_assignments.
+    DATA mt_requests TYPE zif_bd_types=>ty_requests.
+    DATA mt_objects TYPE zif_bd_types=>ty_cts_objects.
+    DATA mt_imports TYPE zif_bd_types=>ty_imports.
     DATA mv_date TYPE d.
+    METHODS transport_view.
     DATA mv_show_revision TYPE i.
     METHODS choose_revision.
     METHODS refresh.
@@ -35,6 +42,9 @@ CLASS zcl_bd_gui_basket IMPLEMENTATION.
     mt_roles = it_roles.
     mt_links = it_links.
     mt_assign = it_assignments.
+    mt_requests = it_requests.
+    mt_objects = it_objects.
+    mt_imports = it_imports.
     mv_date = iv_date.
     TRY.
         CREATE OBJECT mo_split
@@ -122,6 +132,9 @@ CLASS zcl_bd_gui_basket IMPLEMENTATION.
       RETURN.
     ENDIF.
     io_menu->add_function( fcode = 'BD_BREV' text = 'Basket: inspect submitted revision' ).
+    IF mv_show_revision > 0.
+      io_menu->add_function( fcode = 'BD_BCTS' text = 'Basket: inspect demo transport evidence' ).
+    ENDIF.
     io_menu->add_function( fcode = 'BD_BCUR' text = 'Basket: show current preview' ).
     io_menu->add_function( fcode = 'BD_BSUB' text = 'Basket: submit demo revision' ).
     io_menu->add_function( fcode = 'BD_BAPP' text = 'Basket: simulated reviewer approves' ).
@@ -133,7 +146,10 @@ CLASS zcl_bd_gui_basket IMPLEMENTATION.
     IF mo_review IS NOT BOUND OR mo_basket IS NOT BOUND.
       RETURN.
     ENDIF.
-    IF iv_code = 'BD_BREV'.
+    IF iv_code = 'BD_BCTS'.
+      transport_view( ).
+      RETURN.
+    ELSEIF iv_code = 'BD_BREV'.
       choose_revision( ).
       RETURN.
     ELSEIF iv_code = 'BD_BCUR'.
@@ -227,6 +243,27 @@ CLASS zcl_bd_gui_basket IMPLEMENTATION.
     refresh( ).
   ENDMETHOD.
 
+  METHOD transport_view.
+    IF mv_show_revision = 0.
+      RETURN.
+    ENDIF.
+    DATA(lt_checks) = zcl_bd_revision_cts=>inspect( io_review = mo_review
+      iv_revision = mv_show_revision it_requests = mt_requests
+      it_objects = mt_objects it_imports = mt_imports ).
+    TRY.
+        cl_salv_table=>factory( IMPORTING r_salv_table = DATA(lo_alv)
+          CHANGING t_table = lt_checks ).
+        lo_alv->set_screen_popup( start_column = 5 end_column = 100
+          start_line = 3 end_line = 23 ).
+        lo_alv->get_display_settings( )->set_list_header(
+          'Current synthetic CTS evidence - no execution approval' ).
+        lo_alv->get_functions( )->set_all( abap_true ).
+        lo_alv->display( ).
+      CATCH cx_root.
+        MESSAGE 'Transport evidence dialog unavailable; use P_CTCHK' TYPE 'S' DISPLAY LIKE 'W'.
+    ENDTRY.
+  ENDMETHOD.
+
   METHOD refresh.
     DATA(lt_current) = mo_basket->preview( it_roles = mt_roles it_links = mt_links it_assignments = mt_assign ).
     mo_review->sync( it_items = mo_basket->entries( ) it_preview = lt_current ).
@@ -250,6 +287,7 @@ CLASS zcl_bd_gui_basket IMPLEMENTATION.
       mo_split->free( EXCEPTIONS OTHERS = 1 ).
     ENDIF.
     CLEAR: mo_split, mo_alv, mo_history, mo_review, mo_basket,
-           mt_history, mt_rows, mt_roles, mt_links, mt_assign, mv_date, mv_show_revision.
+           mt_history, mt_rows, mt_roles, mt_links, mt_assign, mv_date, mv_show_revision,
+           mt_requests, mt_objects, mt_imports.
   ENDMETHOD.
 ENDCLASS.

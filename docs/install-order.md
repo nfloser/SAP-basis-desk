@@ -30,14 +30,15 @@ The following order covers production-source dependencies. Test includes can ref
 24. `ZCL_BD_NAVIGATION` — History and favorites. [Source](../src/zcl_bd_navigation.clas.abap)
 25. `ZCL_BD_CHANGE_BASKET` — Session change basket. [Source](../src/zcl_bd_change_basket.clas.abap)
 26. `ZCL_BD_BASKET_REVIEW` — Whole-basket simulated revision review. [Source](../src/zcl_bd_basket_review.clas.abap)
-27. `ZCL_BD_GUI_BASKET` — Basket and review presentation. [Source](../src/zcl_bd_gui_basket.clas.abap)
-28. `ZCL_BD_DROP_SELECTION` — Validated pending drop selection. [Source](../src/zcl_bd_drop_selection.clas.abap)
-29. `ZCL_BD_DRAG_PAYLOAD` — Typed session drag payload. [Source](../src/zcl_bd_drag_payload.clas.abap)
-30. `ZCL_BD_GUI_DRAG` — Native drag/drop event adapter. [Source](../src/zcl_bd_gui_drag.clas.abap)
-31. `ZCL_BD_GUI_EXPLORER` — Native explorer lifecycle and routing. [Source](../src/zcl_bd_gui_explorer.clas.abap)
-32. `ZIF_BD_REMOTE_TRANSPORT` — Unconnected remote transport port. [Source](../src/zif_bd_remote_transport.intf.abap)
-33. `ZCL_BD_REMOTE_ROUTER` — Tested scope allowlist and reply validation. [Source](../src/zcl_bd_remote_router.clas.abap)
-34. `ZBD_EXPLORER` — Selection/dispatch entry report. [Source](../src/zbd_explorer.prog.abap)
+27. `ZCL_BD_REVISION_CTS` — Archived revision transport evidence. [Source](../src/zcl_bd_revision_cts.clas.abap)
+28. `ZCL_BD_GUI_BASKET` — Basket and review presentation. [Source](../src/zcl_bd_gui_basket.clas.abap)
+29. `ZCL_BD_DROP_SELECTION` — Validated pending drop selection. [Source](../src/zcl_bd_drop_selection.clas.abap)
+30. `ZCL_BD_DRAG_PAYLOAD` — Typed session drag payload. [Source](../src/zcl_bd_drag_payload.clas.abap)
+31. `ZCL_BD_GUI_DRAG` — Native drag/drop event adapter. [Source](../src/zcl_bd_gui_drag.clas.abap)
+32. `ZCL_BD_GUI_EXPLORER` — Native explorer lifecycle and routing. [Source](../src/zcl_bd_gui_explorer.clas.abap)
+33. `ZIF_BD_REMOTE_TRANSPORT` — Unconnected remote transport port. [Source](../src/zif_bd_remote_transport.intf.abap)
+34. `ZCL_BD_REMOTE_ROUTER` — Tested scope allowlist and reply validation. [Source](../src/zcl_bd_remote_router.clas.abap)
+35. `ZBD_EXPLORER` — Selection/dispatch entry report. [Source](../src/zbd_explorer.prog.abap)
 
 CI checks the order against project object references in canonical production files. This is a structural dependency check, not an SAP activation or semantic type check. Test classes are stored in the corresponding .clas.testclasses.abap files; use the class test include and run ABAP Unit after installing all objects. The optional GUI classes are part of the full package, not the standalone report.
 
