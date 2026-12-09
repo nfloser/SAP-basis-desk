@@ -118,5 +118,17 @@
     "global": "zcl_bd_local_role_reader",
     "optional": true,
     "tests": false
+  },
+  {
+    "local": "lcl_local_member_policy",
+    "global": "zcl_bd_local_member_policy",
+    "optional": true,
+    "tests": true
+  },
+  {
+    "local": "lcl_local_member_reader",
+    "global": "zcl_bd_local_member_reader",
+    "optional": true,
+    "tests": false
   }
 ]

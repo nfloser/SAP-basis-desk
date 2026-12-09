@@ -32,3 +32,7 @@ No additional permanent transaction or user authorization is presumed. If approv
 ## CI isolation
 
 Repository CI checks that both candidate classes stay outside the demo dependency graph and portable output. A source-order guard detects accidental removal/reordering of the local scope and authorization checks, or introduction of obvious cross-client/remote/write statements. These are structural checks only; authorization traces and sandbox tests are still mandatory.
+
+## Related candidate
+
+The membership reader (#32) extends this isolated branch with a separate relationship contract; see [local membership reader](local-membership-reader.md). No demo integration.
