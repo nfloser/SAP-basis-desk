@@ -29,10 +29,47 @@ TYPES: BEGIN OF ty_assignment,
        ty_assignments TYPE SORTED TABLE OF ty_assignment WITH UNIQUE KEY
          system_id client_id user_name role_name valid_from valid_to origin.
 
+TYPES: BEGIN OF ty_request,
+         system_id TYPE ty_role-system_id,
+         client_id TYPE ty_role-client_id,
+         request_id TYPE c LENGTH 10,
+         purpose TYPE c LENGTH 8,
+         release_status TYPE c LENGTH 10,
+         predecessor TYPE c LENGTH 10,
+       END OF ty_request,
+       ty_requests TYPE SORTED TABLE OF ty_request
+         WITH UNIQUE KEY system_id client_id request_id.
+
+TYPES: BEGIN OF ty_cts_object,
+         system_id TYPE ty_role-system_id,
+         client_id TYPE ty_role-client_id,
+         request_id TYPE ty_request-request_id,
+         role_name TYPE ty_role-role_name,
+         object_kind TYPE ty_role-role_kind,
+         intention TYPE c LENGTH 8,
+       END OF ty_cts_object,
+       ty_cts_objects TYPE SORTED TABLE OF ty_cts_object
+         WITH UNIQUE KEY system_id client_id request_id role_name.
+
+TYPES: BEGIN OF ty_import,
+         system_id TYPE ty_role-system_id,
+         client_id TYPE ty_role-client_id,
+         request_id TYPE ty_request-request_id,
+         target_system TYPE ty_role-system_id,
+         target_client TYPE ty_role-client_id,
+         route_pos TYPE i,
+         import_status TYPE c LENGTH 10,
+       END OF ty_import,
+       ty_imports TYPE SORTED TABLE OF ty_import
+         WITH UNIQUE KEY system_id client_id request_id target_system target_client.
+
 INTERFACE lif_inventory.
   METHODS list_roles RETURNING VALUE(rt_roles) TYPE ty_roles.
   METHODS list_memberships RETURNING VALUE(rt_links) TYPE ty_memberships.
   METHODS list_assignments RETURNING VALUE(rt_assignments) TYPE ty_assignments.
+  METHODS list_requests RETURNING VALUE(rt_requests) TYPE ty_requests.
+  METHODS list_cts_objects RETURNING VALUE(rt_objects) TYPE ty_cts_objects.
+  METHODS list_imports RETURNING VALUE(rt_imports) TYPE ty_imports.
 ENDINTERFACE.
 
 CLASS lcl_demo DEFINITION FINAL.
@@ -77,6 +114,37 @@ CLASS lcl_demo IMPLEMENTATION.
         role_name = 'DEMO_READER' valid_from = '20200101' valid_to = '20241231' origin = 'DIRECT' )
       ( system_id = 'QAS' client_id = '100' user_name = 'DEMO_USER01'
         role_name = 'DEMO_READER' valid_from = '20250101' valid_to = '99991231' origin = 'DIRECT' ) ).
+  ENDMETHOD.
+  METHOD lif_inventory~list_requests.
+    rt_requests = VALUE #(
+      ( system_id = 'DEV' client_id = '100' request_id = 'DEVK900001'
+        purpose = 'CREATE' release_status = 'RELEASED' )
+      ( system_id = 'DEV' client_id = '100' request_id = 'DEVK900002'
+        purpose = 'DELETE' release_status = 'RELEASED' predecessor = 'DEVK900001' )
+      ( system_id = 'DEV' client_id = '200' request_id = 'DEVK900003'
+        purpose = 'CREATE' release_status = 'OPEN' ) ).
+  ENDMETHOD.
+  METHOD lif_inventory~list_cts_objects.
+    rt_objects = VALUE #(
+      ( system_id = 'DEV' client_id = '100' request_id = 'DEVK900001'
+        role_name = 'DEMO_NEW' object_kind = 'SINGLE' intention = 'UPSERT' )
+      ( system_id = 'DEV' client_id = '100' request_id = 'DEVK900001'
+        role_name = 'DEMO_TEAM' object_kind = 'COMPOSITE' intention = 'UPSERT' )
+      ( system_id = 'DEV' client_id = '100' request_id = 'DEVK900002'
+        role_name = 'DEMO_READER' object_kind = 'SINGLE' intention = 'DELETE' )
+      ( system_id = 'DEV' client_id = '200' request_id = 'DEVK900003'
+        role_name = 'DEMO_OTHER' object_kind = 'SINGLE' intention = 'UPSERT' ) ).
+  ENDMETHOD.
+  METHOD lif_inventory~list_imports.
+    rt_imports = VALUE #(
+      ( system_id = 'DEV' client_id = '100' request_id = 'DEVK900001'
+        target_system = 'QAS' target_client = '100' route_pos = 1 import_status = 'IMPORTED' )
+      ( system_id = 'DEV' client_id = '100' request_id = 'DEVK900001'
+        target_system = 'PRD' target_client = '100' route_pos = 2 import_status = 'PENDING' )
+      ( system_id = 'DEV' client_id = '100' request_id = 'DEVK900002'
+        target_system = 'QAS' target_client = '100' route_pos = 1 import_status = 'PENDING' )
+      ( system_id = 'DEV' client_id = '100' request_id = 'DEVK900002'
+        target_system = 'PRD' target_client = '100' route_pos = 2 import_status = 'PENDING' ) ).
   ENDMETHOD.
 ENDCLASS.
 
@@ -1629,6 +1697,380 @@ CLASS ltc_batch_migration IMPLEMENTATION.
   ENDMETHOD.
 ENDCLASS.
 
+CLASS lcl_transport DEFINITION FINAL.
+  PUBLIC SECTION.
+    TYPES: BEGIN OF ty_overview,
+             system_id TYPE ty_role-system_id,
+             client_id TYPE ty_role-client_id,
+             request_id TYPE ty_request-request_id,
+             purpose TYPE ty_request-purpose,
+             release_status TYPE ty_request-release_status,
+             predecessor TYPE ty_request-predecessor,
+             target_system TYPE ty_import-target_system,
+             target_client TYPE ty_import-target_client,
+             route_pos TYPE i,
+             import_status TYPE ty_import-import_status,
+           END OF ty_overview,
+           ty_overviews TYPE STANDARD TABLE OF ty_overview WITH EMPTY KEY.
+    TYPES: BEGIN OF ty_check,
+             system_id TYPE ty_role-system_id,
+             client_id TYPE ty_role-client_id,
+             request_id TYPE ty_request-request_id,
+             predecessor TYPE ty_request-predecessor,
+             old_role TYPE ty_role-role_name,
+             new_role TYPE ty_role-role_name,
+             target_system TYPE ty_import-target_system,
+             target_client TYPE ty_import-target_client,
+             route_pos TYPE i,
+             status TYPE c LENGTH 12,
+             note TYPE c LENGTH 120,
+           END OF ty_check,
+           ty_checks TYPE STANDARD TABLE OF ty_check WITH EMPTY KEY.
+    CLASS-METHODS overview IMPORTING it_requests TYPE ty_requests
+                                     it_imports TYPE ty_imports
+                                     iv_system TYPE ty_role-system_id OPTIONAL
+                                     iv_client TYPE ty_role-client_id OPTIONAL
+                                     iv_request TYPE ty_request-request_id OPTIONAL
+                           RETURNING VALUE(rt_rows) TYPE ty_overviews.
+    CLASS-METHODS objects IMPORTING it_objects TYPE ty_cts_objects
+                                    iv_system TYPE ty_role-system_id OPTIONAL
+                                    iv_client TYPE ty_role-client_id OPTIONAL
+                                    iv_request TYPE ty_request-request_id OPTIONAL
+                                    iv_role TYPE ty_role-role_name OPTIONAL
+                          RETURNING VALUE(rt_rows) TYPE ty_cts_objects.
+    CLASS-METHODS check_delete IMPORTING it_requests TYPE ty_requests
+                                         it_objects TYPE ty_cts_objects
+                                         it_imports TYPE ty_imports
+                                         iv_system TYPE ty_role-system_id
+                                         iv_client TYPE ty_role-client_id
+                                         iv_request TYPE ty_request-request_id
+                                         iv_old TYPE ty_role-role_name
+                                         iv_new TYPE ty_role-role_name
+                               RETURNING VALUE(rt_rows) TYPE ty_checks.
+ENDCLASS.
+
+CLASS lcl_transport IMPLEMENTATION.
+  METHOD overview.
+    LOOP AT it_requests INTO DATA(ls_request).
+      IF iv_system IS NOT INITIAL AND ls_request-system_id <> iv_system.
+        CONTINUE.
+      ENDIF.
+      IF iv_client IS SUPPLIED AND ls_request-client_id <> iv_client.
+        CONTINUE.
+      ENDIF.
+      IF iv_request IS NOT INITIAL AND ls_request-request_id <> iv_request.
+        CONTINUE.
+      ENDIF.
+      DATA lv_has_import TYPE abap_bool.
+      CLEAR lv_has_import.
+      LOOP AT it_imports INTO DATA(ls_import) WHERE system_id = ls_request-system_id
+        AND client_id = ls_request-client_id AND request_id = ls_request-request_id.
+        DATA(ls_row) = CORRESPONDING ty_overview( ls_request ).
+        ls_row-target_system = ls_import-target_system.
+        ls_row-target_client = ls_import-target_client.
+        ls_row-route_pos = ls_import-route_pos.
+        ls_row-import_status = ls_import-import_status.
+        IF ls_row-import_status <> 'IMPORTED' AND ls_row-import_status <> 'PENDING'
+           AND ls_row-import_status <> 'FAILED'.
+          ls_row-import_status = 'UNKNOWN'.
+        ENDIF.
+        APPEND ls_row TO rt_rows.
+        lv_has_import = abap_true.
+      ENDLOOP.
+      IF lv_has_import = abap_false.
+        ls_row = CORRESPONDING ty_overview( ls_request ).
+        ls_row-import_status = 'NO_RECORD'.
+        APPEND ls_row TO rt_rows.
+      ENDIF.
+    ENDLOOP.
+    SORT rt_rows BY system_id client_id request_id route_pos target_system target_client.
+  ENDMETHOD.
+
+  METHOD objects.
+    LOOP AT it_objects INTO DATA(ls_object).
+      IF iv_system IS NOT INITIAL AND ls_object-system_id <> iv_system.
+        CONTINUE.
+      ENDIF.
+      IF iv_client IS SUPPLIED AND ls_object-client_id <> iv_client.
+        CONTINUE.
+      ENDIF.
+      IF iv_request IS NOT INITIAL AND ls_object-request_id <> iv_request.
+        CONTINUE.
+      ENDIF.
+      IF iv_role IS NOT INITIAL AND ls_object-role_name <> iv_role.
+        CONTINUE.
+      ENDIF.
+      INSERT ls_object INTO TABLE rt_rows.
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD check_delete.
+    DATA ls_base TYPE ty_check.
+    ls_base-system_id = iv_system.
+    ls_base-client_id = iv_client.
+    ls_base-request_id = iv_request.
+    ls_base-old_role = iv_old.
+    ls_base-new_role = iv_new.
+    ls_base-status = 'BLOCKED'.
+    IF iv_system IS INITIAL OR iv_request IS INITIAL OR iv_old IS INITIAL
+       OR iv_new IS INITIAL OR iv_old = iv_new.
+      ls_base-note = 'Explicit source scope, deletion request and distinct role names required.'.
+      APPEND ls_base TO rt_rows.
+      RETURN.
+    ENDIF.
+    READ TABLE it_requests INTO DATA(ls_delete) WITH TABLE KEY
+      system_id = iv_system client_id = iv_client request_id = iv_request.
+    IF sy-subrc <> 0 OR ls_delete-purpose <> 'DELETE'.
+      ls_base-note = 'Deletion request not found in explicit source scope.'.
+      APPEND ls_base TO rt_rows.
+      RETURN.
+    ENDIF.
+    ls_base-predecessor = ls_delete-predecessor.
+    IF ls_delete-predecessor IS INITIAL OR ls_delete-predecessor = iv_request.
+      ls_base-note = 'Distinct creation predecessor must be recorded.'.
+      APPEND ls_base TO rt_rows.
+      RETURN.
+    ENDIF.
+    READ TABLE it_requests INTO DATA(ls_create) WITH TABLE KEY
+      system_id = iv_system client_id = iv_client request_id = ls_delete-predecessor.
+    IF sy-subrc <> 0 OR ls_create-purpose <> 'CREATE'.
+      ls_base-note = 'Creation predecessor missing or wrong purpose in same source scope.'.
+      APPEND ls_base TO rt_rows.
+      RETURN.
+    ENDIF.
+    IF ls_create-release_status <> 'RELEASED' OR ls_delete-release_status <> 'RELEASED'.
+      ls_base-note = 'Both request release statuses must be recorded as RELEASED for import review.'.
+      APPEND ls_base TO rt_rows.
+      RETURN.
+    ENDIF.
+    READ TABLE it_objects INTO DATA(ls_old) WITH TABLE KEY system_id = iv_system
+      client_id = iv_client request_id = iv_request role_name = iv_old.
+    IF sy-subrc <> 0 OR ls_old-intention <> 'DELETE' OR ls_old-object_kind <> 'SINGLE'.
+      ls_base-note = 'Expected old single-role deletion object not recorded.'.
+      APPEND ls_base TO rt_rows.
+      RETURN.
+    ENDIF.
+    READ TABLE it_objects INTO DATA(ls_new) WITH TABLE KEY system_id = iv_system
+      client_id = iv_client request_id = ls_create-request_id role_name = iv_new.
+    IF sy-subrc <> 0 OR ls_new-intention <> 'UPSERT' OR ls_new-object_kind <> 'SINGLE'.
+      ls_base-note = 'Expected new single-role creation object not recorded.'.
+      APPEND ls_base TO rt_rows.
+      RETURN.
+    ENDIF.
+
+    DATA lt_delete_route TYPE STANDARD TABLE OF ty_import WITH EMPTY KEY.
+    LOOP AT it_imports INTO DATA(ls_import) WHERE system_id = iv_system
+      AND client_id = iv_client AND request_id = iv_request.
+      APPEND ls_import TO lt_delete_route.
+    ENDLOOP.
+    SORT lt_delete_route BY route_pos target_system target_client.
+    IF lt_delete_route IS INITIAL.
+      ls_base-note = 'No deletion target records; missing evidence is not success.'.
+      APPEND ls_base TO rt_rows.
+      RETURN.
+    ENDIF.
+
+    DATA lv_expected_pos TYPE i.
+    DATA lv_route_valid TYPE abap_bool VALUE abap_true.
+    LOOP AT lt_delete_route INTO ls_import.
+      lv_expected_pos = lv_expected_pos + 1.
+      IF ls_import-route_pos <> lv_expected_pos OR ls_import-target_system IS INITIAL.
+        lv_route_valid = abap_false.
+      ENDIF.
+    ENDLOOP.
+    DATA lv_create_count TYPE i.
+    LOOP AT it_imports TRANSPORTING NO FIELDS WHERE system_id = iv_system
+      AND client_id = iv_client AND request_id = ls_create-request_id.
+      lv_create_count = lv_create_count + 1.
+    ENDLOOP.
+    IF lv_create_count <> lines( lt_delete_route ).
+      lv_route_valid = abap_false.
+    ENDIF.
+    LOOP AT lt_delete_route INTO ls_import.
+      READ TABLE it_imports INTO DATA(ls_prior) WITH TABLE KEY system_id = iv_system
+        client_id = iv_client request_id = ls_create-request_id
+        target_system = ls_import-target_system target_client = ls_import-target_client.
+      IF sy-subrc <> 0 OR ls_prior-route_pos <> ls_import-route_pos.
+        lv_route_valid = abap_false.
+      ENDIF.
+    ENDLOOP.
+
+    DATA lv_prior_ok TYPE abap_bool VALUE abap_true.
+    LOOP AT lt_delete_route INTO ls_import.
+      DATA(ls_check) = ls_base.
+      ls_check-target_system = ls_import-target_system.
+      ls_check-target_client = ls_import-target_client.
+      ls_check-route_pos = ls_import-route_pos.
+      READ TABLE it_imports INTO ls_prior WITH TABLE KEY system_id = iv_system
+        client_id = iv_client request_id = ls_create-request_id
+        target_system = ls_import-target_system target_client = ls_import-target_client.
+      IF lv_route_valid = abap_false.
+        ls_check-note = 'Route evidence incomplete, duplicated or mismatched; review all targets.'.
+      ELSEIF ls_prior-import_status <> 'IMPORTED'.
+        ls_check-note = 'Creation import not recorded as successful at this exact target.'.
+      ELSEIF lv_prior_ok = abap_false.
+        ls_check-note = 'Earlier deletion target has incomplete or inconsistent evidence.'.
+      ELSEIF ls_import-import_status <> 'PENDING' AND ls_import-import_status <> 'IMPORTED'.
+        ls_check-note = 'Deletion import failed or has unknown state; investigate.'.
+      ELSE.
+        ls_check-status = 'MANUAL'.
+        ls_check-note = 'Demo evidence matches; real approval, dependency and timing checks still required.'.
+      ENDIF.
+      APPEND ls_check TO rt_rows.
+      IF ls_check-status = 'BLOCKED' OR ls_import-import_status <> 'IMPORTED'.
+        lv_prior_ok = abap_false.
+      ENDIF.
+    ENDLOOP.
+  ENDMETHOD.
+ENDCLASS.
+
+CLASS ltc_transport DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
+  PRIVATE SECTION.
+    DATA mt_requests TYPE ty_requests.
+    DATA mt_objects TYPE ty_cts_objects.
+    DATA mt_imports TYPE ty_imports.
+    METHODS setup.
+    METHODS overview_all FOR TESTING.
+    METHODS exact_scope FOR TESTING.
+    METHODS object_lookup FOR TESTING.
+    METHODS expected_gates FOR TESTING.
+    METHODS missing_predecessor FOR TESTING.
+    METHODS missing_old_object FOR TESTING.
+    METHODS missing_new_object FOR TESTING.
+    METHODS wrong_target_client FOR TESTING.
+    METHODS failed_creation FOR TESTING.
+    METHODS prior_target_pending FOR TESTING.
+    METHODS open_request FOR TESTING.
+    METHODS unknown_request FOR TESTING.
+    METHODS check_demo RETURNING VALUE(rt_rows) TYPE lcl_transport=>ty_checks.
+ENDCLASS.
+
+CLASS ltc_transport IMPLEMENTATION.
+  METHOD setup.
+    DATA(lo_demo) = NEW lcl_demo( ).
+    mt_requests = lo_demo->lif_inventory~list_requests( ).
+    mt_objects = lo_demo->lif_inventory~list_cts_objects( ).
+    mt_imports = lo_demo->lif_inventory~list_imports( ).
+  ENDMETHOD.
+
+  METHOD check_demo.
+    rt_rows = lcl_transport=>check_delete(
+      it_requests = mt_requests it_objects = mt_objects it_imports = mt_imports
+      iv_system = 'DEV' iv_client = '100' iv_request = 'DEVK900002'
+      iv_old = 'DEMO_READER' iv_new = 'DEMO_NEW' ).
+  ENDMETHOD.
+
+  METHOD overview_all.
+    DATA(lt_rows) = lcl_transport=>overview( it_requests = mt_requests it_imports = mt_imports ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_rows ) exp = 5 ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 5 ]-import_status exp = 'NO_RECORD' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-import_status exp = 'IMPORTED' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 2 ]-import_status exp = 'PENDING' ).
+  ENDMETHOD.
+
+  METHOD exact_scope.
+    DATA(lt_rows) = lcl_transport=>overview(
+      it_requests = mt_requests it_imports = mt_imports
+      iv_system = 'DEV' iv_client = '200' ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_rows ) exp = 1 ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-request_id exp = 'DEVK900003' ).
+    cl_abap_unit_assert=>assert_initial( lcl_transport=>overview(
+      it_requests = mt_requests it_imports = mt_imports
+      iv_system = 'DEV' iv_client = '000' ) ).
+  ENDMETHOD.
+
+  METHOD object_lookup.
+    DATA(lt_rows) = lcl_transport=>objects(
+      it_objects = mt_objects iv_system = 'DEV' iv_client = '100'
+      iv_request = 'DEVK900001' ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_rows ) exp = 2 ).
+    lt_rows = lcl_transport=>objects( it_objects = mt_objects iv_role = 'DEMO_READER' ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_rows ) exp = 1 ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-intention exp = 'DELETE' ).
+  ENDMETHOD.
+
+  METHOD expected_gates.
+    DATA(lt_rows) = check_demo( ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_rows ) exp = 2 ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-target_system exp = 'QAS' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-status exp = 'MANUAL' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 2 ]-target_system exp = 'PRD' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 2 ]-status exp = 'BLOCKED' ).
+  ENDMETHOD.
+
+  METHOD missing_predecessor.
+    DELETE mt_requests WHERE request_id = 'DEVK900001'.
+    INSERT VALUE #( system_id = 'DEV' client_id = '200' request_id = 'DEVK900001'
+      purpose = 'CREATE' release_status = 'RELEASED' ) INTO TABLE mt_requests.
+    DATA(lt_rows) = check_demo( ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_rows ) exp = 1 ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-status exp = 'BLOCKED' ).
+  ENDMETHOD.
+
+  METHOD missing_old_object.
+    DELETE mt_objects WHERE request_id = 'DEVK900002'.
+    DATA(lt_rows) = check_demo( ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-status exp = 'BLOCKED' ).
+  ENDMETHOD.
+
+  METHOD missing_new_object.
+    DELETE mt_objects WHERE request_id = 'DEVK900001' AND role_name = 'DEMO_NEW'.
+    DATA(lt_rows) = check_demo( ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-status exp = 'BLOCKED' ).
+  ENDMETHOD.
+
+  METHOD wrong_target_client.
+    DELETE mt_imports WHERE request_id = 'DEVK900001' AND target_system = 'QAS'.
+    INSERT VALUE #( system_id = 'DEV' client_id = '100' request_id = 'DEVK900001'
+      target_system = 'QAS' target_client = '200' route_pos = 1 import_status = 'IMPORTED' )
+      INTO TABLE mt_imports.
+    DATA(lt_rows) = check_demo( ).
+    LOOP AT lt_rows INTO DATA(ls_row).
+      cl_abap_unit_assert=>assert_equals( act = ls_row-status exp = 'BLOCKED' ).
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD failed_creation.
+    LOOP AT mt_imports ASSIGNING FIELD-SYMBOL(<ls_import>)
+      WHERE request_id = 'DEVK900001' AND target_system = 'QAS'.
+      <ls_import>-import_status = 'FAILED'.
+    ENDLOOP.
+    DATA(lt_rows) = check_demo( ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-status exp = 'BLOCKED' ).
+  ENDMETHOD.
+
+  METHOD prior_target_pending.
+    LOOP AT mt_imports ASSIGNING FIELD-SYMBOL(<ls_import>)
+      WHERE request_id = 'DEVK900001' AND target_system = 'PRD'.
+      <ls_import>-import_status = 'IMPORTED'.
+    ENDLOOP.
+    DATA(lt_rows) = check_demo( ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 2 ]-status exp = 'BLOCKED' ).
+    LOOP AT mt_imports ASSIGNING <ls_import>
+      WHERE request_id = 'DEVK900002' AND target_system = 'QAS'.
+      <ls_import>-import_status = 'IMPORTED'.
+    ENDLOOP.
+    lt_rows = check_demo( ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 2 ]-status exp = 'MANUAL' ).
+  ENDMETHOD.
+
+  METHOD open_request.
+    LOOP AT mt_requests ASSIGNING FIELD-SYMBOL(<ls_request>) WHERE request_id = 'DEVK900001'.
+      <ls_request>-release_status = 'OPEN'.
+    ENDLOOP.
+    DATA(lt_rows) = check_demo( ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-status exp = 'BLOCKED' ).
+  ENDMETHOD.
+
+  METHOD unknown_request.
+    DATA(lt_rows) = lcl_transport=>check_delete(
+      it_requests = mt_requests it_objects = mt_objects it_imports = mt_imports
+      iv_system = 'DEV' iv_client = '200' iv_request = 'DEVK900002'
+      iv_old = 'DEMO_READER' iv_new = 'DEMO_NEW' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-status exp = 'BLOCKED' ).
+  ENDMETHOD.
+ENDCLASS.
+
 DATA gv_scope TYPE lcl_batch_migration=>ty_scope_key.
 
 PARAMETERS: p_sys TYPE c LENGTH 3,
@@ -1640,7 +2082,10 @@ PARAMETERS: p_list RADIOBUTTON GROUP md DEFAULT 'X',
             p_assign RADIOBUTTON GROUP md,
             p_cmp RADIOBUTTON GROUP md,
             p_plan RADIOBUTTON GROUP md,
-            p_batch RADIOBUTTON GROUP md.
+            p_batch RADIOBUTTON GROUP md,
+            p_cts RADIOBUTTON GROUP md,
+            p_ctobj RADIOBUTTON GROUP md,
+            p_ctchk RADIOBUTTON GROUP md.
 SELECT-OPTIONS s_scope FOR gv_scope NO INTERVALS.
 PARAMETERS: p_user TYPE ty_assignment-user_name,
             p_date TYPE d DEFAULT sy-datum,
@@ -1651,8 +2096,13 @@ PARAMETERS: p_audit AS CHECKBOX,
             p_self AS CHECKBOX,
             p_dec TYPE c LENGTH 1,
             p_reason TYPE lcl_demo_audit=>ty_reason.
+PARAMETERS p_req TYPE ty_request-request_id.
 
 START-OF-SELECTION.
+  IF p_cts = abap_false AND p_ctobj = abap_false AND p_ctchk = abap_false
+     AND p_req IS NOT INITIAL.
+    MESSAGE 'Clear request field outside transport modes' TYPE 'E'.
+  ENDIF.
   IF p_batch = abap_false AND s_scope[] IS NOT INITIAL.
     MESSAGE 'Clear batch scope selection outside batch mode' TYPE 'E'.
   ENDIF.
@@ -1665,7 +2115,7 @@ START-OF-SELECTION.
   IF p_audit = abap_true AND p_dec IS INITIAL AND ( p_self = abap_true OR p_reason IS NOT INITIAL ).
     MESSAGE 'Choose A or R, or clear actor and reason for submission only' TYPE 'E'.
   ENDIF.
-  IF p_plan = abap_false AND p_batch = abap_false AND p_new IS NOT INITIAL.
+  IF p_plan = abap_false AND p_batch = abap_false AND p_ctchk = abap_false AND p_new IS NOT INITIAL.
     MESSAGE 'Clear new role field outside migration preview modes' TYPE 'E'.
   ENDIF.
   IF p_cmp = abap_false AND ( p_rsys IS NOT INITIAL OR p_rclnt IS NOT INITIAL ).
@@ -1728,6 +2178,92 @@ START-OF-SELECTION.
   ENDIF.
   IF p_user IS NOT INITIAL.
     MESSAGE 'User filter is available only in assignment mode' TYPE 'E'.
+  ENDIF.
+  IF p_cts = abap_true OR p_ctobj = abap_true OR p_ctchk = abap_true.
+    IF ( p_sys IS INITIAL AND p_clnt IS NOT INITIAL )
+       OR ( p_sys IS NOT INITIAL AND p_clnt IS INITIAL ).
+      MESSAGE 'Enter both source system and client or leave both empty' TYPE 'E'.
+    ENDIF.
+    DATA lv_ct_client TYPE ty_role-client_id.
+    IF p_sys IS NOT INITIAL.
+      IF strlen( p_clnt ) <> 3 OR p_clnt CN '0123456789'.
+        MESSAGE 'Enter a three-digit client' TYPE 'E'.
+      ENDIF.
+      lv_ct_client = p_clnt.
+    ENDIF.
+    DATA(lo_ct_demo) = NEW lcl_demo( ).
+    DATA(lt_requests) = lo_ct_demo->lif_inventory~list_requests( ).
+    DATA(lt_ct_objects) = lo_ct_demo->lif_inventory~list_cts_objects( ).
+    DATA(lt_imports) = lo_ct_demo->lif_inventory~list_imports( ).
+    IF p_cts = abap_true.
+      IF p_role IS NOT INITIAL.
+        MESSAGE 'Role filter is available in transport object or check mode' TYPE 'E'.
+      ENDIF.
+      DATA lt_overview TYPE lcl_transport=>ty_overviews.
+      IF p_sys IS INITIAL.
+        lt_overview = lcl_transport=>overview(
+          it_requests = lt_requests it_imports = lt_imports iv_request = p_req ).
+      ELSE.
+        lt_overview = lcl_transport=>overview(
+          it_requests = lt_requests it_imports = lt_imports iv_request = p_req
+          iv_system = p_sys iv_client = lv_ct_client ).
+      ENDIF.
+      IF lt_overview IS INITIAL.
+        MESSAGE 'No matching synthetic transport requests' TYPE 'S'.
+      ENDIF.
+      TRY.
+          cl_salv_table=>factory( IMPORTING r_salv_table = DATA(lo_cts_alv)
+                                  CHANGING t_table = lt_overview ).
+          lo_cts_alv->get_display_settings( )->set_list_header( 'BasisDesk - DEMO transport inventory' ).
+          lo_cts_alv->get_functions( )->set_all( abap_true ).
+          lo_cts_alv->get_columns( )->set_optimize( abap_true ).
+          lo_cts_alv->display( ).
+        CATCH cx_salv_msg INTO DATA(lx_cts_error).
+          MESSAGE lx_cts_error->get_text( ) TYPE 'E'.
+      ENDTRY.
+    ELSEIF p_ctobj = abap_true.
+      DATA lt_object_rows TYPE STANDARD TABLE OF ty_cts_object WITH EMPTY KEY.
+      IF p_sys IS INITIAL.
+        lt_object_rows = lcl_transport=>objects(
+          it_objects = lt_ct_objects iv_request = p_req iv_role = p_role ).
+      ELSE.
+        lt_object_rows = lcl_transport=>objects(
+          it_objects = lt_ct_objects iv_request = p_req iv_role = p_role
+          iv_system = p_sys iv_client = lv_ct_client ).
+      ENDIF.
+      IF lt_object_rows IS INITIAL.
+        MESSAGE 'No matching synthetic transport objects' TYPE 'S'.
+      ENDIF.
+      TRY.
+          cl_salv_table=>factory( IMPORTING r_salv_table = DATA(lo_ctobj_alv)
+                                  CHANGING t_table = lt_object_rows ).
+          lo_ctobj_alv->get_display_settings( )->set_list_header( 'BasisDesk - DEMO transport objects' ).
+          lo_ctobj_alv->get_functions( )->set_all( abap_true ).
+          lo_ctobj_alv->get_columns( )->set_optimize( abap_true ).
+          lo_ctobj_alv->display( ).
+        CATCH cx_salv_msg INTO DATA(lx_ctobj_error).
+          MESSAGE lx_ctobj_error->get_text( ) TYPE 'E'.
+      ENDTRY.
+    ELSE.
+      IF p_sys IS INITIAL OR p_req IS INITIAL OR p_role IS INITIAL OR p_new IS INITIAL.
+        MESSAGE 'Enter source scope, deletion request and old/new role' TYPE 'E'.
+      ENDIF.
+      DATA(lt_ct_checks) = lcl_transport=>check_delete(
+        it_requests = lt_requests it_objects = lt_ct_objects it_imports = lt_imports
+        iv_system = p_sys iv_client = lv_ct_client iv_request = p_req
+        iv_old = p_role iv_new = p_new ).
+      TRY.
+          cl_salv_table=>factory( IMPORTING r_salv_table = DATA(lo_ctchk_alv)
+                                  CHANGING t_table = lt_ct_checks ).
+          lo_ctchk_alv->get_display_settings( )->set_list_header( 'BasisDesk - DEMO import evidence only' ).
+          lo_ctchk_alv->get_functions( )->set_all( abap_true ).
+          lo_ctchk_alv->get_columns( )->set_optimize( abap_true ).
+          lo_ctchk_alv->display( ).
+        CATCH cx_salv_msg INTO DATA(lx_ctchk_error).
+          MESSAGE lx_ctchk_error->get_text( ) TYPE 'E'.
+      ENDTRY.
+    ENDIF.
+    RETURN.
   ENDIF.
   IF p_batch = abap_true.
     IF p_sys IS NOT INITIAL OR p_clnt IS NOT INITIAL.

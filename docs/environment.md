@@ -25,3 +25,5 @@ The portable source is generated from the canonical report, omitting only the op
 9. Test scripted P_AUDIT scenarios in both reports using [demo audit](demo-audit.md). No database, additional authorization or installation is required beyond report sandbox prerequisites.
 
 10. Test P_BATCH using the standard multiple-selection dialog and [batch preview](batch-preview.md). No additional SAP configuration is required beyond report sandbox prerequisites.
+
+11. Test P_CTS, P_CTOBJ and P_CTCHK using [transport explorer](transport-explorer.md); no extra configuration or transactions are required for synthetic data.

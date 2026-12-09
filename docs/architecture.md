@@ -35,3 +35,7 @@ An in-memory lifecycle stores a private ordered preview snapshot, validates scop
 ## Batch migration preview
 
 A deterministic coordinator reuses the scoped migration planner, validates explicit selections and returns either all scoped preview steps or only blocked/held diagnostics. No cross-system atomicity or actual CTS routing is claimed. See [batch preview](batch-preview.md).
+
+## Transport explorer
+
+Synthetic provider records preserve source/request and target identities. Request overview, object list and explicit deletion predecessor checks are separate read-only modes. The checks do not infer actual CTS routes, chronological proof or readiness. See [transport explorer](transport-explorer.md).

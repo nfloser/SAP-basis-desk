@@ -35,3 +35,7 @@ Enable P_AUDIT in P_PLAN to display an in-memory scripted approval scenario. P_D
 ## Batch migration preview
 
 P_BATCH and the standard S_SCOPE multiple-selection dialog accept explicit SID/NNN pairs. Any blocked scope holds the entire batch. See [batch preview](docs/batch-preview.md). No execution or batch approval.
+
+## Synthetic transport explorer
+
+P_CTS lists request/import evidence; P_CTOBJ lists objects; P_CTCHK checks limited simulated deletion import prerequisites. See [transport explorer](docs/transport-explorer.md). No real CTS access, release or import.
