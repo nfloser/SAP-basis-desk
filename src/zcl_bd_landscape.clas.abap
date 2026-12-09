@@ -1,6 +1,15 @@
 CLASS zcl_bd_landscape DEFINITION PUBLIC FINAL CREATE PUBLIC.
   PUBLIC SECTION.
     TYPES ty_nodes TYPE STANDARD TABLE OF mtreesnode WITH EMPTY KEY.
+    TYPES: BEGIN OF ty_role_node,
+             node_key TYPE mtreesnode-node_key,
+             role TYPE zif_bd_types=>ty_role,
+           END OF ty_role_node,
+           ty_role_nodes TYPE SORTED TABLE OF ty_role_node WITH UNIQUE KEY node_key.
+    CLASS-METHODS role_nodes IMPORTING it_roles TYPE zif_bd_types=>ty_roles
+                             EXPORTING et_nodes TYPE ty_nodes
+                                       et_role_nodes TYPE ty_role_nodes
+                                       ev_valid TYPE abap_bool.
     CLASS-METHODS build IMPORTING it_roles TYPE zif_bd_types=>ty_roles
                         RETURNING VALUE(rt_nodes) TYPE ty_nodes.
     CLASS-METHODS scope IMPORTING it_roles TYPE zif_bd_types=>ty_roles
@@ -9,6 +18,39 @@ CLASS zcl_bd_landscape DEFINITION PUBLIC FINAL CREATE PUBLIC.
 ENDCLASS.
 
 CLASS zcl_bd_landscape IMPLEMENTATION.
+  METHOD role_nodes.
+    CLEAR: et_nodes, et_role_nodes, ev_valid.
+    DATA lt_roles TYPE zif_bd_types=>ty_roles.
+    lt_roles = it_roles.
+    SORT lt_roles BY system_id client_id role_name.
+    DATA lt_unique TYPE SORTED TABLE OF zif_bd_types=>ty_role
+      WITH UNIQUE KEY system_id client_id role_name.
+    LOOP AT lt_roles INTO DATA(ls_role).
+      IF ls_role-system_id IS INITIAL OR ls_role-role_name IS INITIAL.
+        RETURN.
+      ENDIF.
+      INSERT ls_role INTO TABLE lt_unique.
+      IF sy-subrc <> 0.
+        RETURN.
+      ENDIF.
+    ENDLOOP.
+    et_nodes = build( lt_roles ).
+    LOOP AT et_nodes ASSIGNING FIELD-SYMBOL(<ls_node>) WHERE node_key CP 'C:*'.
+      <ls_node>-isfolder = abap_true.
+    ENDLOOP.
+    DATA lv_index TYPE n LENGTH 10.
+    LOOP AT lt_roles INTO ls_role.
+      lv_index = lv_index + 1.
+      DATA(lv_key) = CONV mtreesnode-node_key( |R:{ lv_index }| ).
+      INSERT VALUE #( node_key = lv_key role = ls_role ) INTO TABLE et_role_nodes.
+      APPEND VALUE #( node_key = lv_key
+        relatkey = |C:{ ls_role-system_id }/{ ls_role-client_id }|
+        relatship = cl_gui_simple_tree=>relat_last_child
+        text = ls_role-role_name ) TO et_nodes.
+    ENDLOOP.
+    ev_valid = abap_true.
+  ENDMETHOD.
+
   METHOD build.
     DATA lt_scopes TYPE SORTED TABLE OF zif_bd_types=>ty_role WITH UNIQUE KEY system_id client_id.
     DATA lv_system TYPE zif_bd_types=>ty_role-system_id.

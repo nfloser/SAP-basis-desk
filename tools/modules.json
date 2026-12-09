@@ -30,6 +30,12 @@
     "tests": true
   },
   {
+    "local": "lcl_role_detail",
+    "global": "zcl_bd_role_detail",
+    "optional": true,
+    "tests": true
+  },
+  {
     "local": "lcl_explorer",
     "global": "zcl_bd_gui_explorer",
     "optional": true,
