@@ -19,6 +19,9 @@ CLASS ltc_revision_cts DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HA
     METHODS blocked_revision FOR TESTING.
     METHODS missing_revision FOR TESTING.
     METHODS independent_of_decision FOR TESTING.
+    METHODS historical_revision FOR TESTING.
+    METHODS empty_revision FOR TESTING.
+    METHODS unbound_archive FOR TESTING.
 ENDCLASS.
 CLASS ltc_revision_cts IMPLEMENTATION.
   METHOD setup.
@@ -113,6 +116,34 @@ CLASS ltc_revision_cts IMPLEMENTATION.
     cl_abap_unit_assert=>assert_initial( lt_rows[ 1 ]-request_id ).
   ENDMETHOD.
   METHOD missing_revision.
+    DATA(lt_rows) = inspect( ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_rows ) exp = 1 ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-status exp = 'BLOCKED' ).
+  ENDMETHOD.
+  METHOD historical_revision.
+    submit( ).
+    DATA(lt_before) = inspect( ).
+    mo_basket->clear( ).
+    mo_basket->stage( VALUE #( system_id = 'DEV' client_id = '100'
+      old_role = 'DEMO_READER' new_role = 'DEMO_OTHER' key_date = '20260101' ) ).
+    submit( ).
+    cl_abap_unit_assert=>assert_equals( act = mo_review->revision_count( ) exp = 2 ).
+    cl_abap_unit_assert=>assert_equals( act = inspect( ) exp = lt_before ).
+    DATA(lt_next) = zcl_bd_revision_cts=>inspect( io_review = mo_review iv_revision = 2
+      it_requests = mt_requests it_objects = mt_objects it_imports = mt_imports ).
+    cl_abap_unit_assert=>assert_equals( act = lt_next[ 1 ]-status exp = 'BLOCKED' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_next[ 1 ]-revision exp = 2 ).
+  ENDMETHOD.
+  METHOD empty_revision.
+    mo_basket->clear( ).
+    submit( ).
+    DATA(lt_rows) = inspect( ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_rows ) exp = 1 ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-submission_state exp = 'BLOCKED' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-status exp = 'BLOCKED' ).
+  ENDMETHOD.
+  METHOD unbound_archive.
+    CLEAR mo_review.
     DATA(lt_rows) = inspect( ).
     cl_abap_unit_assert=>assert_equals( act = lines( lt_rows ) exp = 1 ).
     cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-status exp = 'BLOCKED' ).

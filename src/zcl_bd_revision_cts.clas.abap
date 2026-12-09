@@ -48,11 +48,11 @@ CLASS zcl_bd_revision_cts IMPLEMENTATION.
       LOOP AT it_objects INTO DATA(ls_obj)
         WHERE system_id = ls_item-system_id AND client_id = ls_item-client_id
           AND role_name = ls_item-old_role AND intention = 'DELETE'.
+        " Count all recorded deletion intentions, even if request metadata is defective.
+        lv_count = lv_count + 1.
         READ TABLE it_requests INTO DATA(ls_request) WITH TABLE KEY
           system_id = ls_item-system_id client_id = ls_item-client_id
           request_id = ls_obj-request_id.
-        " Count all recorded deletion intentions, even if request metadata is defective.
-        lv_count = lv_count + 1.
         IF sy-subrc = 0.
           ls_delete = ls_request.
         ENDIF.
