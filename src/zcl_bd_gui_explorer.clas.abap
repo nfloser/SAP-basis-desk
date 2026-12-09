@@ -261,7 +261,7 @@ CLASS zcl_bd_gui_explorer IMPLEMENTATION.
 
   METHOD on_menu_select.
     IF node_key = 'ALL' AND mo_basket IS BOUND AND
-       ( fcode = 'BD_BSUB' OR fcode = 'BD_BAPP' OR fcode = 'BD_BREJ' OR fcode = 'BD_BSELF' ).
+       ( fcode = 'BD_BSUB' OR fcode = 'BD_BAPP' OR fcode = 'BD_BREJ' OR fcode = 'BD_BSELF' OR fcode = 'BD_BREV' OR fcode = 'BD_BCUR' ).
       TRY.
           mo_basket->review_action( fcode ).
           cl_gui_cfw=>flush( EXCEPTIONS OTHERS = 1 ).

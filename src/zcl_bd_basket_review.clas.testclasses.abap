@@ -21,6 +21,14 @@ CLASS ltc_basket_review DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL H
     METHODS wrong_gate_status FOR TESTING.
     METHODS unknown_action FOR TESTING.
     METHODS resubmit_after_revert FOR TESTING.
+    METHODS archives_exact_plan FOR TESTING.
+    METHODS archive_export_identity FOR TESTING.
+    METHODS archive_defensive_copy FOR TESTING.
+    METHODS blocked_and_empty_archived FOR TESTING.
+    METHODS duplicate_not_archived FOR TESTING.
+    METHODS missing_revision FOR TESTING.
+    METHODS capacity_refuses FOR TESTING.
+    METHODS oversized_refused FOR TESTING.
     METHODS decide IMPORTING iv_actor TYPE zcl_bd_demo_audit=>ty_actor DEFAULT 'DEMO_REVIEW'
                              iv_decision TYPE c DEFAULT 'A'
                    RETURNING VALUE(rv_ok) TYPE abap_bool.
@@ -133,6 +141,89 @@ CLASS ltc_basket_review IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals( act = mo_review->state( ) exp = 'STALE' ).
     cl_abap_unit_assert=>assert_equals( act = mo_review->submit( it_items = mt_items it_preview = mt_rows ) exp = abap_true ).
     cl_abap_unit_assert=>assert_equals( act = mo_review->state( ) exp = 'OPEN' ).
+  ENDMETHOD.
+  METHOD archives_exact_plan.
+    DATA(lt_original) = mt_rows.
+    DATA(lt_items) = mt_items.
+    mo_review->submit( it_items = mt_items it_preview = mt_rows ).
+    decide( ).
+    mt_rows[ 1 ]-note = 'New preview'.
+    mo_review->submit( it_items = mt_items it_preview = mt_rows ).
+    DATA(ls_first) = mo_review->revision( 1 ).
+    DATA(ls_second) = mo_review->revision( 2 ).
+    cl_abap_unit_assert=>assert_equals( act = ls_first-preview exp = lt_original ).
+    cl_abap_unit_assert=>assert_equals( act = ls_first-items exp = lt_items ).
+    cl_abap_unit_assert=>assert_equals( act = ls_first-submission_state exp = 'OPEN' ).
+    cl_abap_unit_assert=>assert_not_initial( ls_first-submitted_at ).
+    cl_abap_unit_assert=>assert_equals( act = ls_second-preview exp = mt_rows ).
+    cl_abap_unit_assert=>assert_equals( act = mo_review->revision_count( ) exp = 2 ).
+  ENDMETHOD.
+  METHOD archive_export_identity.
+    mo_review->submit( it_items = mt_items it_preview = mt_rows ).
+    DATA(ls_revision) = mo_review->revision( 1 ).
+    DATA(lt_export) = mo_review->archive_rows( 1 ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_export ) exp = lines( mt_rows ) ).
+    LOOP AT lt_export INTO DATA(ls_export).
+      DATA(lv_index) = sy-tabix.
+      DATA(ls_original) = CORRESPONDING zcl_bd_change_basket=>ty_row( ls_export ).
+      cl_abap_unit_assert=>assert_equals( act = ls_original exp = mt_rows[ lv_index ] ).
+      cl_abap_unit_assert=>assert_equals( act = ls_export-revision exp = 1 ).
+      cl_abap_unit_assert=>assert_equals( act = ls_export-submitted_at exp = ls_revision-submitted_at ).
+      cl_abap_unit_assert=>assert_equals( act = ls_export-submission_state exp = 'OPEN' ).
+    ENDLOOP.
+    cl_abap_unit_assert=>assert_initial( mo_review->archive_rows( 999 ) ).
+  ENDMETHOD.
+  METHOD archive_defensive_copy.
+    mo_review->submit( it_items = mt_items it_preview = mt_rows ).
+    DATA(ls_copy) = mo_review->revision( 1 ).
+    CLEAR: ls_copy-items, ls_copy-preview.
+    DATA(ls_again) = mo_review->revision( 1 ).
+    cl_abap_unit_assert=>assert_equals( act = ls_again-items exp = mt_items ).
+    cl_abap_unit_assert=>assert_equals( act = ls_again-preview exp = mt_rows ).
+  ENDMETHOD.
+  METHOD blocked_and_empty_archived.
+    mt_rows[ 1 ]-status = 'BLOCKED'.
+    mo_review->submit( it_items = mt_items it_preview = mt_rows ).
+    DATA(ls_blocked) = mo_review->revision( 1 ).
+    cl_abap_unit_assert=>assert_equals( act = ls_blocked-submission_state exp = 'BLOCKED' ).
+    cl_abap_unit_assert=>assert_equals( act = ls_blocked-preview exp = mt_rows ).
+    mo_review->submit( it_items = VALUE #( ) it_preview = VALUE #( ) ).
+    DATA(ls_empty) = mo_review->revision( 2 ).
+    cl_abap_unit_assert=>assert_equals( act = ls_empty-revision exp = 2 ).
+    cl_abap_unit_assert=>assert_equals( act = ls_empty-submission_state exp = 'BLOCKED' ).
+    cl_abap_unit_assert=>assert_initial( ls_empty-preview ).
+  ENDMETHOD.
+  METHOD duplicate_not_archived.
+    mo_review->submit( it_items = mt_items it_preview = mt_rows ).
+    mo_review->submit( it_items = mt_items it_preview = mt_rows ).
+    cl_abap_unit_assert=>assert_equals( act = mo_review->revision_count( ) exp = 1 ).
+  ENDMETHOD.
+  METHOD missing_revision.
+    cl_abap_unit_assert=>assert_initial( mo_review->revision( 0 ) ).
+    cl_abap_unit_assert=>assert_initial( mo_review->revision( 1 ) ).
+  ENDMETHOD.
+  METHOD capacity_refuses.
+    DO zcl_bd_basket_review=>c_revision_limit TIMES.
+      mt_rows[ 1 ]-note = |Revision { sy-index }|.
+      cl_abap_unit_assert=>assert_equals( act = mo_review->submit( it_items = mt_items it_preview = mt_rows ) exp = abap_true ).
+    ENDDO.
+    DATA(ls_last) = mo_review->revision( zcl_bd_basket_review=>c_revision_limit ).
+    mt_rows[ 1 ]-note = 'Over limit'.
+    cl_abap_unit_assert=>assert_initial( mo_review->submit( it_items = mt_items it_preview = mt_rows ) ).
+    cl_abap_unit_assert=>assert_equals( act = mo_review->state( ) exp = 'STALE' ).
+    cl_abap_unit_assert=>assert_equals( act = mo_review->revision_count( ) exp = zcl_bd_basket_review=>c_revision_limit ).
+    cl_abap_unit_assert=>assert_equals( act = mo_review->revision( zcl_bd_basket_review=>c_revision_limit ) exp = ls_last ).
+    cl_abap_unit_assert=>assert_initial( decide( ) ).
+  ENDMETHOD.
+  METHOD oversized_refused.
+    DATA(ls_row) = mt_rows[ 1 ].
+    DATA lt_large TYPE zcl_bd_change_basket=>ty_rows.
+    DO 10001 TIMES.
+      APPEND ls_row TO lt_large.
+    ENDDO.
+    cl_abap_unit_assert=>assert_initial( mo_review->submit( it_items = mt_items it_preview = lt_large ) ).
+    cl_abap_unit_assert=>assert_initial( mo_review->revision_count( ) ).
+    cl_abap_unit_assert=>assert_initial( mo_review->revision( 1 ) ).
   ENDMETHOD.
   METHOD decision_before_submit.
     cl_abap_unit_assert=>assert_initial( decide( ) ).
