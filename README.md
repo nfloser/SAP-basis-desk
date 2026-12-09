@@ -4,11 +4,11 @@ Native ABAP administration workspace for SAP landscapes.
 
 **Development preview — synthetic data only.** The default branch contains the integrated demo source, not a released or SAP-runtime-validated product. No live SAP data is accessed and no changes are executed. Repository CI checks metadata, parses ABAP and runs GUI-independent unit scenarios through an off-stack transpiler. This is not native ABAP Unit execution and does not activate the report. Sandbox verification is tracked in [#7](https://github.com/nfloser/SAP-basis-desk/issues/7).
 
-The executable report `ZBD_EXPLORER` is the thin selection/dispatch entry point for 28 global ABAP classes and three interfaces. Separate inventory, migration and transport UI controllers receive the provider interface; a shared SALV class handles flat displays. It makes no RFC calls and changes no SAP data. See [modular architecture](docs/modular-architecture.md) and [object installation order](docs/install-order.md).
+The executable report `ZBD_EXPLORER` is the thin selection/dispatch entry point for 29 global ABAP classes and four interfaces. Separate inventory, migration and transport UI controllers receive the provider interface; a shared SALV class handles flat displays. It makes no RFC calls and changes no SAP data. See [modular architecture](docs/modular-architecture.md) and [object installation order](docs/install-order.md).
 
 ## Delivery status
 
-The integrated synthetic feature set is on main. The release gate is [SAP sandbox acceptance](docs/acceptance.md). Live local-reader candidates remain in draft PRs #31/#33/#35 and are not installed with this demo. Approved RFC, persistent audit, real change execution and an actual transaction code remain separate deliverables.
+The integrated synthetic feature set is on main. The release gate is [SAP sandbox acceptance](docs/acceptance.md). Live local-reader candidates remain in draft PRs #31/#33/#35 and are not installed with this demo. The tested remote routing contract is available without a connected transport. Approved RFC, persistent audit, real change execution and an actual transaction code remain separate deliverables.
 
 ## Try in an approved sandbox
 
@@ -81,3 +81,7 @@ Submit and review an immutable basket revision through the ALL context menu; see
 ## Developer-only off-stack tests
 
 See [off-stack testing](docs/offstack-tests.md). No Node.js or external software is required for the SAP installation.
+
+## Remote routing boundary
+
+An unconnected, allowlisted scope router validates remote identity and results using a synthetic transport double. See [remote boundary](docs/remote-boundary.md). No actual RFC connection is implemented or enabled.
