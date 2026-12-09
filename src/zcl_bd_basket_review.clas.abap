@@ -1,0 +1,228 @@
+CLASS zcl_bd_basket_review DEFINITION PUBLIC FINAL CREATE PUBLIC.
+  PUBLIC SECTION.
+    TYPES: BEGIN OF ty_event,
+             revision TYPE i,
+             event_seq TYPE i,
+             event_time TYPE timestamp,
+             item_id TYPE i,
+             system_id TYPE zif_bd_types=>ty_role-system_id,
+             client_id TYPE zif_bd_types=>ty_role-client_id,
+             old_role TYPE zif_bd_types=>ty_role-role_name,
+             new_role TYPE zif_bd_types=>ty_role-role_name,
+             key_date TYPE d,
+             actor TYPE zcl_bd_demo_audit=>ty_actor,
+             event_kind TYPE c LENGTH 16,
+             state TYPE zcl_bd_demo_audit=>ty_state,
+             reason TYPE zcl_bd_demo_audit=>ty_reason,
+           END OF ty_event,
+           ty_events TYPE STANDARD TABLE OF ty_event WITH EMPTY KEY.
+    METHODS submit IMPORTING it_items TYPE zcl_bd_change_basket=>ty_items
+                             it_preview TYPE zcl_bd_change_basket=>ty_rows
+                   RETURNING VALUE(rv_ok) TYPE abap_bool.
+    METHODS sync IMPORTING it_items TYPE zcl_bd_change_basket=>ty_items
+                           it_preview TYPE zcl_bd_change_basket=>ty_rows.
+    METHODS decide IMPORTING it_items TYPE zcl_bd_change_basket=>ty_items
+                             it_preview TYPE zcl_bd_change_basket=>ty_rows
+                             iv_actor TYPE zcl_bd_demo_audit=>ty_actor
+                             iv_decision TYPE c
+                             iv_reason TYPE zcl_bd_demo_audit=>ty_reason
+                   RETURNING VALUE(rv_ok) TYPE abap_bool.
+    METHODS state RETURNING VALUE(rv_state) TYPE zcl_bd_demo_audit=>ty_state.
+    METHODS history RETURNING VALUE(rt_events) TYPE ty_events.
+  PRIVATE SECTION.
+    DATA mt_items TYPE zcl_bd_change_basket=>ty_items.
+    DATA mt_preview TYPE zcl_bd_change_basket=>ty_rows.
+    DATA mt_events TYPE ty_events.
+    DATA mv_state TYPE zcl_bd_demo_audit=>ty_state.
+    DATA mv_revision TYPE i.
+    DATA mv_event TYPE i.
+    CLASS-METHODS valid_snapshot
+      IMPORTING it_items TYPE zcl_bd_change_basket=>ty_items
+                it_preview TYPE zcl_bd_change_basket=>ty_rows
+      RETURNING VALUE(rv_valid) TYPE abap_bool.
+    METHODS record IMPORTING iv_actor TYPE zcl_bd_demo_audit=>ty_actor
+                             iv_kind TYPE ty_event-event_kind
+                             iv_reason TYPE zcl_bd_demo_audit=>ty_reason OPTIONAL.
+ENDCLASS.
+
+CLASS zcl_bd_basket_review IMPLEMENTATION.
+  METHOD valid_snapshot.
+    IF it_items IS INITIAL OR it_preview IS INITIAL.
+      RETURN.
+    ENDIF.
+    DATA(lo_check) = NEW zcl_bd_change_basket( ).
+    DATA lt_ids TYPE SORTED TABLE OF i WITH UNIQUE KEY table_line.
+    LOOP AT it_items INTO DATA(ls_item).
+      IF ls_item-item_id <= 0.
+        RETURN.
+      ENDIF.
+      INSERT ls_item-item_id INTO TABLE lt_ids.
+      IF sy-subrc <> 0.
+        RETURN.
+      ENDIF.
+      DATA(ls_check) = ls_item.
+      CLEAR ls_check-item_id.
+      IF lo_check->stage( ls_check ) = 0.
+        RETURN.
+      ENDIF.
+      DATA lv_seq TYPE i.
+      DATA lv_gate TYPE i.
+      CLEAR: lv_seq, lv_gate.
+      LOOP AT it_preview INTO DATA(ls_row) WHERE item_id = ls_item-item_id.
+        lv_seq = lv_seq + 1.
+        IF ls_row-step_no <> lv_seq
+           OR ls_row-system_id <> ls_item-system_id OR ls_row-client_id <> ls_item-client_id
+           OR ls_row-old_role <> ls_item-old_role OR ls_row-new_role <> ls_item-new_role
+           OR ls_row-key_date <> ls_item-key_date
+           OR ( ls_row-status <> 'PREVIEW' AND ls_row-status <> 'REVIEW'
+                AND ls_row-status <> 'MANUAL_GATE' ).
+          RETURN.
+        ENDIF.
+        CASE ls_row-action.
+          WHEN 'COPY_ROLE'.
+            IF lv_gate <> 0 OR ls_row-status <> 'PREVIEW'
+               OR ls_row-object_name <> ls_item-new_role.
+              RETURN.
+            ENDIF.
+            lv_gate = 1.
+          WHEN 'GENERATE_PROFILE'.
+            IF lv_gate <> 1 OR ls_row-status <> 'MANUAL_GATE'
+               OR ls_row-object_name <> ls_item-new_role.
+              RETURN.
+            ENDIF.
+            lv_gate = 2.
+          WHEN 'ADD_MEMBERSHIP' OR 'ADD_DIRECT'.
+            IF lv_gate <> 2 OR ls_row-status <> 'PREVIEW'.
+              RETURN.
+            ENDIF.
+          WHEN 'REVIEW_INHERITED' OR 'REVIEW_HISTORY'.
+            IF lv_gate <> 2 OR ls_row-status <> 'REVIEW'.
+              RETURN.
+            ENDIF.
+          WHEN 'VERIFY_NEW'.
+            IF lv_gate <> 2 OR ls_row-status <> 'MANUAL_GATE'.
+              RETURN.
+            ENDIF.
+            lv_gate = 3.
+          WHEN 'CTS_CREATE_VERIFY'.
+            IF lv_gate <> 3 OR ls_row-status <> 'MANUAL_GATE'.
+              RETURN.
+            ENDIF.
+            lv_gate = 4.
+          WHEN 'CTS_DELETE_PREPARE'.
+            IF lv_gate <> 4 OR ls_row-status <> 'MANUAL_GATE'.
+              RETURN.
+            ENDIF.
+            lv_gate = 5.
+          WHEN 'RETIRE_OLD_LINKS'.
+            IF lv_gate <> 5 OR ls_row-status <> 'MANUAL_GATE'
+               OR ls_row-object_name <> ls_item-old_role.
+              RETURN.
+            ENDIF.
+            lv_gate = 6.
+          WHEN 'DELETE_OLD_ROLE'.
+            IF lv_gate <> 6 OR ls_row-status <> 'MANUAL_GATE'
+               OR ls_row-object_name <> ls_item-old_role.
+              RETURN.
+            ENDIF.
+            lv_gate = 7.
+          WHEN 'CTS_DELETE_VERIFY'.
+            IF lv_gate <> 7 OR ls_row-status <> 'MANUAL_GATE'.
+              RETURN.
+            ENDIF.
+            lv_gate = 8.
+          WHEN OTHERS.
+            RETURN.
+        ENDCASE.
+      ENDLOOP.
+      IF lv_gate <> 8.
+        RETURN.
+      ENDIF.
+    ENDLOOP.
+    IF lines( lo_check->entries( ) ) <> lines( it_items ).
+      RETURN.
+    ENDIF.
+    LOOP AT it_preview INTO ls_row.
+      READ TABLE lt_ids TRANSPORTING NO FIELDS WITH TABLE KEY table_line = ls_row-item_id.
+      IF sy-subrc <> 0.
+        RETURN.
+      ENDIF.
+    ENDLOOP.
+    rv_valid = abap_true.
+  ENDMETHOD.
+
+  METHOD submit.
+    sync( it_items = it_items it_preview = it_preview ).
+    IF mv_revision > 0 AND mv_state <> 'STALE'
+       AND mt_items = it_items AND mt_preview = it_preview.
+      record( iv_actor = zcl_bd_demo_audit=>c_author iv_kind = 'REFUSED'
+        iv_reason = 'Identical revision already submitted' ).
+      RETURN.
+    ENDIF.
+    IF mv_revision = 2147483647.
+      RETURN.
+    ENDIF.
+    mv_revision = mv_revision + 1.
+    mt_items = it_items.
+    mt_preview = it_preview.
+    mv_state = 'BLOCKED'.
+    IF valid_snapshot( it_items = mt_items it_preview = mt_preview ) = abap_true.
+      mv_state = 'OPEN'.
+      rv_ok = abap_true.
+    ENDIF.
+    record( iv_actor = zcl_bd_demo_audit=>c_author iv_kind = 'SUBMITTED' ).
+  ENDMETHOD.
+
+  METHOD sync.
+    IF mv_revision > 0 AND mv_state <> 'STALE'
+       AND ( mt_items <> it_items OR mt_preview <> it_preview ).
+      mv_state = 'STALE'.
+      record( iv_actor = zcl_bd_demo_audit=>c_author iv_kind = 'INVALIDATED'
+        iv_reason = 'Basket or preview changed; submit a new revision' ).
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD decide.
+    sync( it_items = it_items it_preview = it_preview ).
+    IF mv_state <> 'OPEN' OR iv_actor <> zcl_bd_demo_audit=>c_reviewer
+       OR ( iv_decision <> 'A' AND iv_decision <> 'R' ) OR iv_reason IS INITIAL.
+      record( iv_actor = iv_actor iv_kind = 'REFUSED' iv_reason = iv_reason ).
+      RETURN.
+    ENDIF.
+    IF iv_decision = 'A'.
+      mv_state = 'DEMO_APPROVED'.
+      record( iv_actor = iv_actor iv_kind = 'DEMO_APPROVAL' iv_reason = iv_reason ).
+    ELSE.
+      mv_state = 'DEMO_REJECTED'.
+      record( iv_actor = iv_actor iv_kind = 'DEMO_REJECTION' iv_reason = iv_reason ).
+    ENDIF.
+    rv_ok = abap_true.
+  ENDMETHOD.
+
+  METHOD record.
+    DATA ls_base TYPE ty_event.
+    mv_event = mv_event + 1.
+    ls_base-revision = mv_revision.
+    ls_base-event_seq = mv_event.
+    GET TIME STAMP FIELD ls_base-event_time.
+    ls_base-actor = iv_actor.
+    ls_base-event_kind = iv_kind.
+    ls_base-state = mv_state.
+    ls_base-reason = iv_reason.
+    IF mt_items IS INITIAL.
+      APPEND ls_base TO mt_events.
+      RETURN.
+    ENDIF.
+    LOOP AT mt_items INTO DATA(ls_item).
+      DATA(ls_event) = ls_base.
+      MOVE-CORRESPONDING ls_item TO ls_event.
+      APPEND ls_event TO mt_events.
+    ENDLOOP.
+  ENDMETHOD.
+  METHOD state.
+    rv_state = mv_state.
+  ENDMETHOD.
+  METHOD history.
+    rt_events = mt_events.
+  ENDMETHOD.
+ENDCLASS.

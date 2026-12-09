@@ -48,3 +48,5 @@ ZCL_BD_DETAIL_COMPARE compares the stored detail sets; activate after role detai
 ZCL_BD_NAVIGATION owns bounded history and favorites; activate after role workspace and before GUI explorer. No frontend or persistence dependencies in the model.
 
 ZCL_BD_DROP_SELECTION is a pure pending-selection model; ZCL_BD_DRAG_PAYLOAD carries typed session identity; ZCL_BD_GUI_DRAG binds native events. Activate after role workspace/landscape and before GUI explorer. No drag event directly stages or executes a change.
+
+ZCL_BD_BASKET_REVIEW owns whole-basket snapshots and simulated review history; activate after basket and demo audit, before GUI basket. The GUI basket exposes the root menu actions and history ALV.

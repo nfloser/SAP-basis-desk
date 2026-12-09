@@ -48,6 +48,12 @@
     "tests": true
   },
   {
+    "local": "lcl_basket_review",
+    "global": "zcl_bd_basket_review",
+    "optional": true,
+    "tests": true
+  },
+  {
     "local": "lcl_gui_basket",
     "global": "zcl_bd_gui_basket",
     "optional": true,
