@@ -24,7 +24,12 @@ INTERFACE zif_bd_review_gateway PUBLIC.
            actor TYPE zcl_bd_demo_audit=>ty_actor,
            new_state TYPE ty_status,
            reason TYPE zcl_bd_demo_audit=>ty_reason,
-         END OF ty_event.
+         END OF ty_event,
+         BEGIN OF ty_receipt,
+           status TYPE ty_status,
+           actor TYPE zcl_bd_demo_audit=>ty_actor,
+           event TYPE ty_event,
+         END OF ty_receipt.
   " Gateway derives identity and checks review access to every item, never from UI flags.
   METHODS read_for_review
     IMPORTING iv_revision TYPE ty_id
@@ -37,4 +42,10 @@ INTERFACE zif_bd_review_gateway PUBLIC.
               is_next TYPE ty_record
               is_event TYPE ty_event
     RETURNING VALUE(rv_status) TYPE ty_status.
+  " Authorize the current actor and all affected scopes before looking up a committed event.
+  " No write, no automatic retry, no receipt for another actor.
+  METHODS lookup_decision
+    IMPORTING iv_revision TYPE ty_id
+              iv_command TYPE ty_id
+    RETURNING VALUE(rs_receipt) TYPE ty_receipt.
 ENDINTERFACE.

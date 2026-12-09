@@ -8,6 +8,9 @@ CLASS ltc_gateway DEFINITION FINAL.
     DATA write_count TYPE i.
     DATA write_status TYPE zif_bd_review_gateway=>ty_status VALUE 'COMMITTED'.
     DATA race TYPE abap_bool.
+    DATA lookup_count TYPE i.
+    DATA lost_reply TYPE abap_bool.
+    DATA lookup_denied TYPE abap_bool.
 ENDCLASS.
 CLASS ltc_gateway IMPLEMENTATION.
   METHOD zif_bd_review_gateway~read_for_review.
@@ -28,6 +31,19 @@ CLASS ltc_gateway IMPLEMENTATION.
       persisted = is_next.
       event = is_event.
       view-record = is_next.
+      IF lost_reply = abap_true.
+        rv_status = 'UNKNOWN'.
+      ENDIF.
+    ENDIF.
+  ENDMETHOD.
+  METHOD zif_bd_review_gateway~lookup_decision.
+    lookup_count = lookup_count + 1.
+    IF lookup_denied = abap_true.
+      rs_receipt-status = 'DENIED'.
+    ELSEIF event-revision_id = iv_revision AND event-command_id = iv_command.
+      rs_receipt = VALUE #( status = 'COMMITTED' actor = view-actor event = event ).
+    ELSE.
+      rs_receipt-status = 'NOT_RECORDED'.
     ENDIF.
   ENDMETHOD.
 ENDCLASS.
@@ -58,6 +74,13 @@ CLASS ltc_review_transition DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEV
     METHODS uncertain_result FOR TESTING.
     METHODS unknown_result FOR TESTING.
     METHODS revoked_at_commit FOR TESTING.
+    METHODS lost_reply_reconciled FOR TESTING.
+    METHODS missing_receipt FOR TESTING.
+    METHODS mismatched_receipt FOR TESTING.
+    METHODS receipt_actor_mismatch FOR TESTING.
+    METHODS receipt_denied FOR TESTING.
+    METHODS invalid_reconcile FOR TESTING.
+    METHODS reconcile RETURNING VALUE(rv_status) TYPE zif_bd_review_gateway=>ty_status.
 ENDCLASS.
 CLASS ltc_review_transition IMPLEMENTATION.
   METHOD setup.
@@ -182,6 +205,41 @@ CLASS ltc_review_transition IMPLEMENTATION.
   METHOD unknown_result.
     mo_gateway->write_status = 'OTHER'.
     cl_abap_unit_assert=>assert_equals( act = decide( ) exp = 'UNKNOWN' ).
+  ENDMETHOD.
+  METHOD reconcile.
+    rv_status = zcl_bd_review_transition=>reconcile( io_gateway = mo_gateway is_command = ms_command ).
+  ENDMETHOD.
+  METHOD lost_reply_reconciled.
+    mo_gateway->lost_reply = abap_true.
+    cl_abap_unit_assert=>assert_equals( act = decide( ) exp = 'UNKNOWN' ).
+    cl_abap_unit_assert=>assert_equals( act = reconcile( ) exp = 'COMMITTED' ).
+    cl_abap_unit_assert=>assert_equals( act = mo_gateway->write_count exp = 1 ).
+    cl_abap_unit_assert=>assert_equals( act = mo_gateway->lookup_count exp = 1 ).
+  ENDMETHOD.
+  METHOD missing_receipt.
+    cl_abap_unit_assert=>assert_equals( act = reconcile( ) exp = 'NOT_RECORDED' ).
+    cl_abap_unit_assert=>assert_initial( mo_gateway->write_count ).
+  ENDMETHOD.
+  METHOD mismatched_receipt.
+    decide( ).
+    ms_command-reason = 'Different reason'.
+    cl_abap_unit_assert=>assert_equals( act = reconcile( ) exp = 'UNKNOWN' ).
+    cl_abap_unit_assert=>assert_equals( act = mo_gateway->write_count exp = 1 ).
+  ENDMETHOD.
+  METHOD receipt_actor_mismatch.
+    decide( ).
+    mo_gateway->view-actor = 'DEMO_OTHER'.
+    cl_abap_unit_assert=>assert_equals( act = reconcile( ) exp = 'UNKNOWN' ).
+  ENDMETHOD.
+  METHOD receipt_denied.
+    decide( ).
+    mo_gateway->lookup_denied = abap_true.
+    cl_abap_unit_assert=>assert_equals( act = reconcile( ) exp = 'DENIED' ).
+  ENDMETHOD.
+  METHOD invalid_reconcile.
+    CLEAR ms_command-command_id.
+    cl_abap_unit_assert=>assert_equals( act = reconcile( ) exp = 'INVALID' ).
+    cl_abap_unit_assert=>assert_initial( mo_gateway->lookup_count ).
   ENDMETHOD.
   METHOD revoked_at_commit.
     mo_gateway->write_status = 'DENIED'.
