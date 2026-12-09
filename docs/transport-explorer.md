@@ -18,3 +18,9 @@ The fixture uses DEVK900001 (creation, DEV/100), DEVK900002 (deletion, DEV/100),
 4. Verify ALV export, return/re-entry and ABAP Unit in both report variants. Simulated failures and route edge cases are unit test fixtures, not configurable SAP connections.
 
 No RFC, new database/DDIC objects, transport release/import, or SAP writes. No permission to use additional SAP transactions is assumed. The real adapter and its authorization checks remain a separate approved task.
+
+## Revision correlation
+
+In P_TREE select an archived revision via ALL > Basket: inspect submitted revision, then ALL > Basket: inspect demo transport evidence. The separate standard SALV popup compares each archived item with the session's current synthetic transport snapshot. It requires exactly one recorded old-role deletion intention in the same source scope and existing request metadata; any ambiguity or orphan blocks. The existing route checker validates the creation predecessor, exact new role and target evidence. Each archived ADD_MEMBERSHIP also requires a composite UPSERT object in the creation request; missing evidence downgrades MANUAL to BLOCKED. Independent per-item checks never constitute a whole-basket release gate. A revision blocked on submission cannot be correlated. An OPEN submission state means structural validity only, not current approval. Later fictional decisions do not alter the evidence check. The popup includes revision/item/date and scope; evidence is not a historical snapshot of actual imports. No execution, actual CTS association, real approval or timing proof.
+
+Expected DEV/100 DEMO_READER → DEMO_NEW: QAS/100 MANUAL, PRD/100 BLOCKED. DEV/200 lacks deletion evidence. Test native popup, Back and export through #7; if unsupported, retain P_CTCHK. See [SAP SALV dialog documentation](https://help.sap.com/docs/ABAP_PLATFORM_NEW/b1c834a22d05483b8a75710743b5ff26/4ec24e9e107868bae10000000a42189e.html).

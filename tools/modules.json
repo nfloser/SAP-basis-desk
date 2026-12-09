@@ -54,6 +54,12 @@
     "tests": true
   },
   {
+    "local": "lcl_revision_cts",
+    "global": "zcl_bd_revision_cts",
+    "optional": true,
+    "tests": true
+  },
+  {
     "local": "lcl_gui_basket",
     "global": "zcl_bd_gui_basket",
     "optional": true,

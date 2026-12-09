@@ -8,14 +8,14 @@ Canonical source consists of independently activatable global ABAP objects in sr
 | Synthetic adapters | ZCL_BD_DEMO_PROVIDER, ZCL_BD_DEMO_ROLE_READER | Fictitious data only |
 | Read service | ZCL_BD_SCOPED_READ, ZCL_BD_REMOTE_ROUTER | Query validation, unconnected scope routing, fail-closed response states |
 | Analysis | ZCL_BD_ROLE_SEARCH, ZCL_BD_MEMBERSHIPS, ZCL_BD_ASSIGNMENTS, ZCL_BD_ROLE_COMPARE, ZCL_BD_TRANSPORT | Role, relationship, assignment and stored transport analysis |
-| Details | ZCL_BD_ROLE_DETAIL, ZCL_BD_DETAIL_COMPARE | Scoped role inspection and stored record difference markers |
+| Details | ZCL_BD_ROLE_DETAIL, ZCL_BD_DETAIL_COMPARE, ZCL_BD_REVISION_CTS | Scoped role inspection and stored record difference markers |
 | Simulation | ZCL_BD_MIGRATION, ZCL_BD_BATCH_MIGRATION, ZCL_BD_DEMO_AUDIT, ZCL_BD_CHANGE_BASKET, ZCL_BD_BASKET_REVIEW | Previews, all-held conflict handling, fictional decision history |
 | Session models | ZCL_BD_LANDSCAPE, ZCL_BD_ROLE_WORKSPACE, ZCL_BD_NAVIGATION, ZCL_BD_DROP_SELECTION, ZCL_BD_DRAG_PAYLOAD | Open identities, history, favorites, typed pending selection |
 | Presentation | ZCL_BD_SELECTION, ZCL_BD_ALV, ZCL_BD_UI_INVENTORY, ZCL_BD_UI_MIGRATION, ZCL_BD_UI_TRANSPORT | Typed input, validation, flat SALV |
 | Native GUI | ZCL_BD_GUI_EXPLORER, ZCL_BD_GUI_BASKET, ZCL_BD_GUI_DRAG | Native tree mapping, control lifecycle, context and toolbar routing, basket view, drag/drop |
 | Composition | ZBD_EXPLORER | Selection and dispatch |
 
-The full package contains 29 classes, four interfaces and one executable report. ABAP Unit scenarios reside in the associated class test includes. Actual SAP activation and test execution are not claimed. Optional native features and their tests are excluded from the generated standalone version. The default report instantiates only synthetic adapters. Live candidate PRs #31/#33/#35 are separate from main and must not be deployed without approved local validation.
+The full package contains 30 classes, four interfaces and one executable report. ABAP Unit scenarios reside in the associated class test includes. Actual SAP activation and test execution are not claimed. Optional native features and their tests are excluded from the generated standalone version. The default report instantiates only synthetic adapters. Live candidate PRs #31/#33/#35 are separate from main and must not be deployed without approved local validation.
 
 ## Installation
 
