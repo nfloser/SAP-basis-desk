@@ -27,6 +27,10 @@ CLASS ltc_execution_cursor DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVE
     METHODS interleaved_plan FOR TESTING.
     METHODS next_item_identity FOR TESTING.
     METHODS missing_evidence FOR TESTING.
+    METHODS malformed_scope FOR TESTING.
+    METHODS invalid_assignment_date FOR TESTING.
+    METHODS duplicate_action FOR TESTING.
+    METHODS malformed_gate FOR TESTING.
 ENDCLASS.
 
 CLASS ltc_execution_cursor IMPLEMENTATION.
@@ -200,6 +204,36 @@ CLASS ltc_execution_cursor IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals( act = ls_result-step-item_id exp = 2 ).
     cl_abap_unit_assert=>assert_equals( act = ls_result-step-client_id exp = '200' ).
     cl_abap_unit_assert=>assert_equals( act = ls_result-step-step_no exp = 1 ).
+  ENDMETHOD.
+  METHOD malformed_scope.
+    ms_record-items[ 1 ]-system_id = 'D/V'.
+    LOOP AT ms_record-preview ASSIGNING FIELD-SYMBOL(<ls_row>) WHERE item_id = 1.
+      <ls_row>-system_id = 'D/V'.
+    ENDLOOP.
+    DATA(ls_result) = inspect( ).
+    cl_abap_unit_assert=>assert_equals( act = ls_result-status exp = 'INVALID' ).
+  ENDMETHOD.
+  METHOD invalid_assignment_date.
+    ms_record-preview[ item_id = 1 action = 'ADD_DIRECT' ]-valid_to = '20241231'.
+    DATA(ls_result) = inspect( ).
+    cl_abap_unit_assert=>assert_equals( act = ls_result-status exp = 'INVALID' ).
+  ENDMETHOD.
+  METHOD duplicate_action.
+    READ TABLE ms_record-preview INTO DATA(ls_row) WITH KEY item_id = 1 action = 'ADD_MEMBERSHIP'.
+    DATA(lv_pos) = sy-tabix.
+    INSERT ls_row INTO ms_record-preview INDEX lv_pos.
+    DATA lv_seq TYPE i.
+    LOOP AT ms_record-preview ASSIGNING FIELD-SYMBOL(<ls_row>) WHERE item_id = 1.
+      lv_seq = lv_seq + 1.
+      <ls_row>-step_no = lv_seq.
+    ENDLOOP.
+    DATA(ls_result) = inspect( ).
+    cl_abap_unit_assert=>assert_equals( act = ls_result-status exp = 'INVALID' ).
+  ENDMETHOD.
+  METHOD malformed_gate.
+    ms_record-preview[ item_id = 1 action = 'CTS_CREATE_VERIFY' ]-object_name = 'DEMO_UNEXPECTED'.
+    DATA(ls_result) = inspect( ).
+    cl_abap_unit_assert=>assert_equals( act = ls_result-status exp = 'INVALID' ).
   ENDMETHOD.
   METHOD missing_evidence.
     append_receipt( ).
