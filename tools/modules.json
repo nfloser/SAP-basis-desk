@@ -1,0 +1,98 @@
+[
+  {
+    "local": "lcl_demo",
+    "global": "zcl_bd_demo_provider",
+    "optional": false,
+    "tests": true
+  },
+  {
+    "local": "lcl_search",
+    "global": "zcl_bd_role_search",
+    "optional": false,
+    "tests": true
+  },
+  {
+    "local": "lcl_memberships",
+    "global": "zcl_bd_memberships",
+    "optional": false,
+    "tests": true
+  },
+  {
+    "local": "lcl_assignments",
+    "global": "zcl_bd_assignments",
+    "optional": false,
+    "tests": true
+  },
+  {
+    "local": "lcl_landscape",
+    "global": "zcl_bd_landscape",
+    "optional": true,
+    "tests": true
+  },
+  {
+    "local": "lcl_explorer",
+    "global": "zcl_bd_gui_explorer",
+    "optional": true,
+    "tests": false
+  },
+  {
+    "local": "lcl_compare",
+    "global": "zcl_bd_role_compare",
+    "optional": false,
+    "tests": true
+  },
+  {
+    "local": "lcl_migration",
+    "global": "zcl_bd_migration",
+    "optional": false,
+    "tests": true
+  },
+  {
+    "local": "lcl_demo_audit",
+    "global": "zcl_bd_demo_audit",
+    "optional": false,
+    "tests": true
+  },
+  {
+    "local": "lcl_batch_migration",
+    "global": "zcl_bd_batch_migration",
+    "optional": false,
+    "tests": true
+  },
+  {
+    "local": "lcl_transport",
+    "global": "zcl_bd_transport",
+    "optional": false,
+    "tests": true
+  },
+  {
+    "local": "lcl_selection",
+    "global": "zcl_bd_selection",
+    "optional": false,
+    "tests": true
+  },
+  {
+    "local": "lcl_alv",
+    "global": "zcl_bd_alv",
+    "optional": false,
+    "tests": false
+  },
+  {
+    "local": "lcl_ui_inventory",
+    "global": "zcl_bd_ui_inventory",
+    "optional": false,
+    "tests": false
+  },
+  {
+    "local": "lcl_ui_migration",
+    "global": "zcl_bd_ui_migration",
+    "optional": false,
+    "tests": false
+  },
+  {
+    "local": "lcl_ui_transport",
+    "global": "zcl_bd_ui_transport",
+    "optional": false,
+    "tests": false
+  }
+]
