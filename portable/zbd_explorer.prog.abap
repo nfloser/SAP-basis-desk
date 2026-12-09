@@ -1770,8 +1770,9 @@ CLASS lcl_transport IMPLEMENTATION.
         ls_row-target_client = ls_import-target_client.
         ls_row-route_pos = ls_import-route_pos.
         ls_row-import_status = ls_import-import_status.
-        IF ls_row-import_status <> 'IMPORTED' AND ls_row-import_status <> 'PENDING'
-           AND ls_row-import_status <> 'FAILED'.
+        IF ls_row-target_system IS INITIAL OR ls_row-route_pos <= 0
+           OR ( ls_row-import_status <> 'IMPORTED' AND ls_row-import_status <> 'PENDING'
+                AND ls_row-import_status <> 'FAILED' ).
           ls_row-import_status = 'UNKNOWN'.
         ENDIF.
         APPEND ls_row TO rt_rows.
@@ -1942,6 +1943,11 @@ CLASS ltc_transport DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARML
     METHODS prior_target_pending FOR TESTING.
     METHODS open_request FOR TESTING.
     METHODS unknown_request FOR TESTING.
+    METHODS missing_route FOR TESTING.
+    METHODS duplicate_route_pos FOR TESTING.
+    METHODS unknown_import_status FOR TESTING.
+    METHODS wrong_object_intention FOR TESTING.
+    METHODS failed_deletion FOR TESTING.
     METHODS check_demo RETURNING VALUE(rt_rows) TYPE lcl_transport=>ty_checks.
 ENDCLASS.
 
@@ -2057,6 +2063,55 @@ CLASS ltc_transport IMPLEMENTATION.
   METHOD open_request.
     LOOP AT mt_requests ASSIGNING FIELD-SYMBOL(<ls_request>) WHERE request_id = 'DEVK900001'.
       <ls_request>-release_status = 'OPEN'.
+    ENDLOOP.
+    DATA(lt_rows) = check_demo( ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-status exp = 'BLOCKED' ).
+  ENDMETHOD.
+
+  METHOD missing_route.
+    DELETE mt_imports WHERE request_id = 'DEVK900002'.
+    DATA(lt_rows) = check_demo( ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_rows ) exp = 1 ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-status exp = 'BLOCKED' ).
+  ENDMETHOD.
+
+  METHOD duplicate_route_pos.
+    LOOP AT mt_imports ASSIGNING FIELD-SYMBOL(<ls_import>)
+      WHERE request_id = 'DEVK900002' AND target_system = 'PRD'.
+      <ls_import>-route_pos = 1.
+    ENDLOOP.
+    DATA(lt_rows) = check_demo( ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_rows ) exp = 2 ).
+    LOOP AT lt_rows INTO DATA(ls_row).
+      cl_abap_unit_assert=>assert_equals( act = ls_row-status exp = 'BLOCKED' ).
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD unknown_import_status.
+    LOOP AT mt_imports ASSIGNING FIELD-SYMBOL(<ls_import>)
+      WHERE request_id = 'DEVK900001' AND target_system = 'QAS'.
+      <ls_import>-import_status = 'UNEXPECTED'.
+    ENDLOOP.
+    DATA(lt_overview) = lcl_transport=>overview(
+      it_requests = mt_requests it_imports = mt_imports iv_request = 'DEVK900001' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_overview[ 1 ]-import_status exp = 'UNKNOWN' ).
+    DATA(lt_rows) = check_demo( ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-status exp = 'BLOCKED' ).
+  ENDMETHOD.
+
+  METHOD wrong_object_intention.
+    LOOP AT mt_objects ASSIGNING FIELD-SYMBOL(<ls_object>)
+      WHERE request_id = 'DEVK900002' AND role_name = 'DEMO_READER'.
+      <ls_object>-intention = 'UPSERT'.
+    ENDLOOP.
+    DATA(lt_rows) = check_demo( ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-status exp = 'BLOCKED' ).
+  ENDMETHOD.
+
+  METHOD failed_deletion.
+    LOOP AT mt_imports ASSIGNING FIELD-SYMBOL(<ls_import>)
+      WHERE request_id = 'DEVK900002' AND target_system = 'QAS'.
+      <ls_import>-import_status = 'FAILED'.
     ENDLOOP.
     DATA(lt_rows) = check_demo( ).
     cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-status exp = 'BLOCKED' ).
