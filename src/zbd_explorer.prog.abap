@@ -297,7 +297,8 @@ START-OF-SELECTION.
       IF strlen( p_clnt ) <> 3 OR p_clnt CN '0123456789'.
         MESSAGE 'Enter a three-digit client' TYPE 'E'.
       ENDIF.
-      DATA(lv_client) = CONV ty_role-client_id( p_clnt ).
+      DATA lv_client TYPE ty_role-client_id.
+      lv_client = p_clnt.
       READ TABLE lt_inventory TRANSPORTING NO FIELDS
         WITH KEY system_id = p_sys client_id = lv_client.
       IF sy-subrc <> 0.
@@ -307,10 +308,26 @@ START-OF-SELECTION.
         it_roles = lt_inventory it_links = lt_links iv_role = p_role iv_reverse = p_usage
         iv_system = p_sys iv_client = lv_client ).
     ENDIF.
+    DATA lv_scope TYPE string.
+    IF p_sys IS INITIAL.
+      lv_scope = 'all demo scopes'.
+    ELSE.
+      lv_scope = |{ p_sys }/{ p_clnt }|.
+    ENDIF.
+    DATA lv_mode TYPE string.
+    IF p_usage = abap_true.
+      lv_mode = 'Where-used'.
+    ELSE.
+      lv_mode = 'Members'.
+    ENDIF.
+    DATA(lv_members_header) = CONV lvc_title( |{ lv_mode }: { p_role } ({ lv_scope })| ).
+    IF lt_members IS INITIAL.
+      MESSAGE 'No matching demo membership links' TYPE 'S'.
+    ENDIF.
     TRY.
         cl_salv_table=>factory( IMPORTING r_salv_table = DATA(lo_members_alv)
                                 CHANGING t_table = lt_members ).
-        lo_members_alv->get_display_settings( )->set_list_header( 'BasisDesk - demo memberships' ).
+        lo_members_alv->get_display_settings( )->set_list_header( lv_members_header ).
         lo_members_alv->get_functions( )->set_all( abap_true ).
         lo_members_alv->get_columns( )->set_optimize( abap_true ).
         lo_members_alv->display( ).

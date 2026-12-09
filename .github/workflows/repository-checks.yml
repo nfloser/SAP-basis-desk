@@ -27,3 +27,12 @@ jobs:
               assert name is not None and name.text == report.name.split(".")[0].upper()
           print("Metadata checks passed; ABAP activation and runtime tests require SAP.")
           PY
+  abap-parser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Parse ABAP for provisional 7.40 SP08 target
+        run: npx --yes --package=@abaplint/cli@2.120.140 abaplint abaplint.json
