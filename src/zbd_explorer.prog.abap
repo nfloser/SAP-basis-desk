@@ -1338,6 +1338,10 @@ CLASS ltc_demo_audit DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARM
     METHODS missing_reason FOR TESTING.
     METHODS scope_mismatch FOR TESTING.
     METHODS immutable_snapshot FOR TESTING.
+    METHODS unknown_actor FOR TESTING.
+    METHODS unknown_status FOR TESTING.
+    METHODS empty_preview FOR TESTING.
+    METHODS invalid_decision FOR TESTING.
 ENDCLASS.
 
 CLASS ltc_demo_audit IMPLEMENTATION.
@@ -1430,6 +1434,35 @@ CLASS ltc_demo_audit IMPLEMENTATION.
     mt_plan[ 2 ]-client_id = '200'.
     DATA(lo_audit) = NEW lcl_demo_audit( mt_plan ).
     cl_abap_unit_assert=>assert_equals( act = lo_audit->state( ) exp = 'BLOCKED' ).
+  ENDMETHOD.
+
+  METHOD unknown_actor.
+    DATA(lo_audit) = NEW lcl_demo_audit( mt_plan ).
+    DATA(lv_ok) = lo_audit->decide( it_current = mt_plan
+      iv_actor = 'OTHER' iv_decision = 'A' iv_reason = 'Unknown actor' ).
+    cl_abap_unit_assert=>assert_initial( lv_ok ).
+    cl_abap_unit_assert=>assert_equals( act = lo_audit->state( ) exp = 'OPEN' ).
+  ENDMETHOD.
+
+  METHOD unknown_status.
+    mt_plan[ 1 ]-status = 'UNEXPECTED'.
+    DATA(lo_audit) = NEW lcl_demo_audit( mt_plan ).
+    cl_abap_unit_assert=>assert_equals( act = lo_audit->state( ) exp = 'BLOCKED' ).
+  ENDMETHOD.
+
+  METHOD empty_preview.
+    DATA(lo_audit) = NEW lcl_demo_audit( VALUE #( ) ).
+    cl_abap_unit_assert=>assert_equals( act = lo_audit->state( ) exp = 'BLOCKED' ).
+    DATA(lt_events) = lo_audit->history( ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_events ) exp = 1 ).
+  ENDMETHOD.
+
+  METHOD invalid_decision.
+    DATA(lo_audit) = NEW lcl_demo_audit( mt_plan ).
+    DATA(lv_ok) = lo_audit->decide( it_current = mt_plan
+      iv_actor = lcl_demo_audit=>c_reviewer iv_decision = 'X' iv_reason = 'Invalid choice' ).
+    cl_abap_unit_assert=>assert_initial( lv_ok ).
+    cl_abap_unit_assert=>assert_equals( act = lo_audit->state( ) exp = 'OPEN' ).
   ENDMETHOD.
 
   METHOD immutable_snapshot.
@@ -1565,6 +1598,10 @@ START-OF-SELECTION.
       it_assignments = lo_plan_demo->lif_inventory~list_assignments( )
       iv_system = p_sys iv_client = CONV #( p_clnt )
       iv_old = p_role iv_new = p_new iv_date = p_date ).
+    DATA lo_audit TYPE REF TO lcl_demo_audit.
+    IF p_audit = abap_true.
+      lo_audit = NEW lcl_demo_audit( lt_plan ).
+    ENDIF.
     TRY.
         cl_salv_table=>factory( IMPORTING r_salv_table = DATA(lo_plan_alv)
                                 CHANGING t_table = lt_plan ).
@@ -1575,8 +1612,7 @@ START-OF-SELECTION.
       CATCH cx_salv_msg INTO DATA(lx_plan_error).
         MESSAGE lx_plan_error->get_text( ) TYPE 'E'.
     ENDTRY.
-    IF p_audit = abap_true.
-      DATA(lo_audit) = NEW lcl_demo_audit( lt_plan ).
+    IF lo_audit IS BOUND.
       IF p_dec IS NOT INITIAL.
         DATA(lv_actor) = lcl_demo_audit=>c_reviewer.
         IF p_self = abap_true.
