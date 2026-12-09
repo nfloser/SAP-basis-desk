@@ -10,6 +10,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Verify generated portable ABAP report
+        run: python3 tools/export_portable.py --check
       - name: Validate XML and report source pairing
         run: |
           python3 - <<'PY'
@@ -36,3 +38,11 @@ jobs:
           node-version: '22'
       - name: Parse ABAP for provisional 7.40 SP08 target
         run: npx --yes --package=@abaplint/cli@2.120.140 abaplint abaplint.json
+      - name: Parse portable report separately
+        run: |
+          mkdir -p "$RUNNER_TEMP/basisdesk-portable/src"
+          cp abaplint.json "$RUNNER_TEMP/basisdesk-portable/"
+          cp src/zbd_explorer.prog.xml "$RUNNER_TEMP/basisdesk-portable/src/"
+          cp portable/zbd_explorer.prog.abap "$RUNNER_TEMP/basisdesk-portable/src/"
+          cd "$RUNNER_TEMP/basisdesk-portable"
+          npx --yes --package=@abaplint/cli@2.120.140 abaplint abaplint.json

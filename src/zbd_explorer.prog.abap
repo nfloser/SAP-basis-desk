@@ -535,6 +535,7 @@ CLASS ltc_assignments IMPLEMENTATION.
   ENDMETHOD.
 ENDCLASS.
 
+* BEGIN OPTIONAL TREE
 CLASS lcl_landscape DEFINITION FINAL.
   PUBLIC SECTION.
     TYPES ty_nodes TYPE STANDARD TABLE OF mtreesnode WITH EMPTY KEY.
@@ -718,6 +719,7 @@ CLASS ltc_landscape IMPLEMENTATION.
   ENDMETHOD.
 ENDCLASS.
 
+* END OPTIONAL TREE
 CLASS lcl_compare DEFINITION FINAL.
   PUBLIC SECTION.
     TYPES: BEGIN OF ty_row,
@@ -792,6 +794,57 @@ CLASS ltc_compare IMPLEMENTATION.
   ENDMETHOD.
 ENDCLASS.
 
+CLASS ltc_integration DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
+  PRIVATE SECTION.
+    METHODS shared_inventory FOR TESTING.
+    METHODS composite_assignment_path FOR TESTING.
+ENDCLASS.
+
+CLASS ltc_integration IMPLEMENTATION.
+  METHOD shared_inventory.
+    DATA(lo_demo) = NEW lcl_demo( ).
+    DATA(lo_search) = NEW lcl_search( lo_demo ).
+    DATA(lt_roles) = lo_demo->lif_inventory~list_roles( ).
+    DATA(lt_links) = lo_demo->lif_inventory~list_memberships( ).
+    DATA(lt_assignments) = lo_demo->lif_inventory~list_assignments( ).
+    DATA(lt_dev) = lo_search->find( iv_system = 'DEV' iv_client = '100' ).
+    DATA(lt_qas) = lo_search->find( iv_system = 'QAS' iv_client = '100' ).
+    DATA(lt_diff) = lcl_compare=>compare( it_left = lt_dev it_right = lt_qas ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_diff ) exp = 3 ).
+    DATA(lt_usage) = lcl_memberships=>find(
+      it_roles = lt_roles it_links = lt_links iv_role = 'DEMO_READER'
+      iv_reverse = abap_true iv_system = 'QAS' iv_client = '100' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_usage[ 1 ]-composite_name exp = 'DEMO_REVIEW' ).
+    cl_abap_unit_assert=>assert_equals(
+      act = lt_diff[ role_name = lt_usage[ 1 ]-composite_name ]-status exp = 'RIGHT ONLY' ).
+    DATA(lt_users) = lcl_assignments=>find(
+      it_roles = lt_roles it_assignments = lt_assignments
+      iv_role = 'DEMO_READER' iv_system = 'QAS' iv_client = '100' iv_as_of = '20260101' ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_users ) exp = 1 ).
+    cl_abap_unit_assert=>assert_equals( act = lt_users[ 1 ]-role_status exp = 'OK' ).
+  ENDMETHOD.
+
+  METHOD composite_assignment_path.
+    DATA(lo_demo) = NEW lcl_demo( ).
+    DATA(lt_roles) = lo_demo->lif_inventory~list_roles( ).
+    DATA(lt_links) = lo_demo->lif_inventory~list_memberships( ).
+    DATA(lt_users) = lcl_assignments=>find(
+      it_roles = lt_roles it_assignments = lo_demo->lif_inventory~list_assignments( )
+      iv_user = 'DEMO_USER02' iv_as_of = '20260101'
+      iv_system = 'DEV' iv_client = '100' ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_users ) exp = 2 ).
+    READ TABLE lt_users INTO DATA(ls_direct) WITH KEY origin = 'DIRECT'.
+    cl_abap_unit_assert=>assert_subrc( exp = 0 ).
+    READ TABLE lt_users INTO DATA(ls_indirect) WITH KEY origin = 'COMPOSITE'.
+    cl_abap_unit_assert=>assert_subrc( exp = 0 ).
+    DATA(lt_members) = lcl_memberships=>find(
+      it_roles = lt_roles it_links = lt_links iv_role = ls_direct-role_name
+      iv_reverse = abap_false iv_system = ls_direct-system_id iv_client = ls_direct-client_id ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_members ) exp = 1 ).
+    cl_abap_unit_assert=>assert_equals( act = lt_members[ 1 ]-member_name exp = ls_indirect-role_name ).
+  ENDMETHOD.
+ENDCLASS.
+
 PARAMETERS: p_sys TYPE c LENGTH 3,
             p_clnt TYPE c LENGTH 3,
             p_role TYPE c LENGTH 30.
@@ -799,13 +852,16 @@ PARAMETERS: p_list RADIOBUTTON GROUP md DEFAULT 'X',
             p_usage RADIOBUTTON GROUP md,
             p_memb RADIOBUTTON GROUP md,
             p_assign RADIOBUTTON GROUP md,
+* BEGIN OPTIONAL TREE
             p_tree RADIOBUTTON GROUP md,
+* END OPTIONAL TREE
             p_cmp RADIOBUTTON GROUP md.
 PARAMETERS: p_user TYPE ty_assignment-user_name,
             p_date TYPE d DEFAULT sy-datum,
             p_rsys TYPE c LENGTH 3,
             p_rclnt TYPE c LENGTH 3.
 
+* BEGIN OPTIONAL TREE
 DATA go_explorer TYPE REF TO lcl_explorer.
 
 AT SELECTION-SCREEN OUTPUT.
@@ -814,6 +870,7 @@ AT SELECTION-SCREEN OUTPUT.
     CLEAR go_explorer.
   ENDIF.
 
+* END OPTIONAL TREE
 START-OF-SELECTION.
   IF p_cmp = abap_false AND ( p_rsys IS NOT INITIAL OR p_rclnt IS NOT INITIAL ).
     MESSAGE 'Clear comparison target fields outside comparison mode' TYPE 'E'.
@@ -973,6 +1030,7 @@ START-OF-SELECTION.
     ENDIF.
     lt_result = lo_search->find( iv_system = p_sys iv_client = CONV #( p_clnt ) iv_role = p_role ).
   ENDIF.
+* BEGIN OPTIONAL TREE
   IF p_tree = abap_true AND sy-batch = abap_false.
     go_explorer = NEW lcl_explorer( ).
     IF go_explorer->show( lt_result ) = abap_true.
@@ -981,6 +1039,7 @@ START-OF-SELECTION.
     ENDIF.
     MESSAGE 'Tree unavailable. Showing role inventory.' TYPE 'S' DISPLAY LIKE 'W'.
   ENDIF.
+* END OPTIONAL TREE
   TRY.
       cl_salv_table=>factory( IMPORTING r_salv_table = DATA(lo_alv)
                              CHANGING t_table = lt_result ).
