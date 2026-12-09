@@ -42,3 +42,5 @@ Change canonical objects only. New services require an explicit module manifest 
 The single SAP package currently preserves existing deployment simplicity. Separate SAP subpackages can follow if useful; do not confuse physical repository objects with independent deployable services. No real SAP reads, authorization bypass, writes or RFC have been introduced. The scoped read boundary (#26) is implemented; approved live adapter work (#8) remains gated.
 
 ZCL_BD_CHANGE_BASKET owns session-local staging and aggregate preview; ZCL_BD_GUI_BASKET owns the target popup and basket ALV. Activate the basket after migration, then the GUI basket after the basket, then the GUI explorer. Both are excluded from the standalone report.
+
+ZCL_BD_DETAIL_COMPARE compares the stored detail sets; activate after role detail and before GUI explorer. GUI orchestrates only.
