@@ -35,3 +35,5 @@ The portable source is generated from the canonical global repository objects an
 14. Verify [change basket](change-basket.md) staging, cancellation, collision handling and removal in the approved GUI sandbox.
 
 15. Test [drag-and-drop staging](drag-drop.md) and fallback on the installed GUI; no actual change is executed.
+
+16. Verify [whole-basket simulated review](basket-review.md), mutation invalidation, refusal, history and export in the approved sandbox.

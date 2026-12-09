@@ -69,3 +69,7 @@ Back/Forward and session-local favorites extend P_TREE. See [navigation](docs/na
 ## Drag-and-drop shortcut
 
 P_TREE supports dropping a single-role leaf onto a dedicated demo basket node, then explicitly entering the target role. See [drag and drop](docs/drag-drop.md). Actual frontend validation remains pending.
+
+## Whole-basket simulated review
+
+Submit and review an immutable basket revision through the ALL context menu; see [basket review](docs/basket-review.md). History is session-local and approvals have no operational effect.

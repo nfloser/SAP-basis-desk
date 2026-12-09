@@ -9,8 +9,15 @@ CLASS zcl_bd_gui_basket DEFINITION PUBLIC FINAL CREATE PUBLIC.
     METHODS stage IMPORTING is_role TYPE zif_bd_types=>ty_role.
     METHODS remove IMPORTING is_role TYPE zif_bd_types=>ty_role.
     METHODS clear.
+    METHODS review_menu IMPORTING io_menu TYPE REF TO cl_ctmenu.
+    METHODS review_action IMPORTING iv_code TYPE ui_func.
+    METHODS release.
   PRIVATE SECTION.
     DATA mo_basket TYPE REF TO zcl_bd_change_basket.
+    DATA mo_review TYPE REF TO zcl_bd_basket_review.
+    DATA mo_split TYPE REF TO cl_gui_splitter_container.
+    DATA mo_history TYPE REF TO cl_salv_table.
+    DATA mt_history TYPE zcl_bd_basket_review=>ty_events.
     DATA mo_alv TYPE REF TO cl_salv_table.
     DATA mt_rows TYPE zcl_bd_change_basket=>ty_rows.
     DATA mt_roles TYPE zif_bd_types=>ty_roles.
@@ -22,15 +29,31 @@ ENDCLASS.
 CLASS zcl_bd_gui_basket IMPLEMENTATION.
   METHOD show.
     mo_basket = NEW zcl_bd_change_basket( ).
+    mo_review = NEW zcl_bd_basket_review( ).
     mt_roles = it_roles.
     mt_links = it_links.
     mt_assign = it_assignments.
     mv_date = iv_date.
     TRY.
-        cl_salv_table=>factory( EXPORTING r_container = io_container
+        CREATE OBJECT mo_split
+          EXPORTING parent = io_container rows = 1 columns = 2
+          EXCEPTIONS OTHERS = 1.
+        IF sy-subrc <> 0.
+          RETURN.
+        ENDIF.
+        mo_split->set_column_width( id = 1 width = 65 ).
+        DATA(lo_preview) = mo_split->get_container( row = 1 column = 1 ).
+        DATA(lo_history) = mo_split->get_container( row = 1 column = 2 ).
+        cl_salv_table=>factory( EXPORTING r_container = lo_preview
           IMPORTING r_salv_table = mo_alv CHANGING t_table = mt_rows ).
         mo_alv->get_display_settings( )->set_list_header( 'Demo change basket - no execution' ).
+        mo_alv->get_functions( )->set_all( abap_true ).
         mo_alv->display( ).
+        cl_salv_table=>factory( EXPORTING r_container = lo_history
+          IMPORTING r_salv_table = mo_history CHANGING t_table = mt_history ).
+        mo_history->get_display_settings( )->set_list_header( 'Simulated review history only' ).
+        mo_history->get_functions( )->set_all( abap_true ).
+        mo_history->display( ).
         rv_ok = abap_true.
       CATCH cx_root.
         rv_ok = abap_false.
@@ -80,8 +103,81 @@ CLASS zcl_bd_gui_basket IMPLEMENTATION.
       refresh( ).
     ENDIF.
   ENDMETHOD.
+  METHOD review_menu.
+    IF io_menu IS NOT BOUND OR mo_review IS NOT BOUND.
+      RETURN.
+    ENDIF.
+    io_menu->add_function( fcode = 'BD_BSUB' text = 'Basket: submit demo revision' ).
+    io_menu->add_function( fcode = 'BD_BAPP' text = 'Basket: simulated reviewer approves' ).
+    io_menu->add_function( fcode = 'BD_BREJ' text = 'Basket: simulated reviewer rejects' ).
+    io_menu->add_function( fcode = 'BD_BSELF' text = 'Basket: demonstrate self-review refusal' ).
+  ENDMETHOD.
+
+  METHOD review_action.
+    IF mo_review IS NOT BOUND OR mo_basket IS NOT BOUND.
+      RETURN.
+    ENDIF.
+    IF iv_code <> 'BD_BSUB' AND iv_code <> 'BD_BAPP'
+       AND iv_code <> 'BD_BREJ' AND iv_code <> 'BD_BSELF'.
+      RETURN.
+    ENDIF.
+    DATA(lt_items) = mo_basket->entries( ).
+    DATA(lt_current) = mo_basket->preview( it_roles = mt_roles it_links = mt_links it_assignments = mt_assign ).
+    IF iv_code = 'BD_BSUB'.
+      IF mo_review->submit( it_items = lt_items it_preview = lt_current ) = abap_false.
+        MESSAGE 'Demo revision blocked or already submitted; see history' TYPE 'S' DISPLAY LIKE 'W'.
+      ENDIF.
+    ELSE.
+      DATA lt_fields TYPE STANDARD TABLE OF sval WITH EMPTY KEY.
+      APPEND VALUE #( tabname = 'SVAL' fieldname = 'VALUE' fieldtext = 'Fictional reason only'
+        field_obl = abap_true ) TO lt_fields.
+      DATA lv_return TYPE c LENGTH 1.
+      CALL FUNCTION 'POPUP_GET_VALUES'
+        EXPORTING popup_title = 'Simulated review (no real authorization)' no_value_check = abap_true
+        IMPORTING returncode = lv_return
+        TABLES fields = lt_fields
+        EXCEPTIONS OTHERS = 1.
+      IF sy-subrc <> 0 OR lv_return IS NOT INITIAL.
+        RETURN.
+      ENDIF.
+      READ TABLE lt_fields INDEX 1 INTO DATA(ls_field).
+      IF sy-subrc <> 0 OR strlen( ls_field-value ) > 80 OR ls_field-value IS INITIAL.
+        MESSAGE 'Enter a fictional reason of 1 to 80 characters' TYPE 'S' DISPLAY LIKE 'W'.
+        RETURN.
+      ENDIF.
+      DATA lv_actor TYPE zcl_bd_demo_audit=>ty_actor.
+      DATA lv_decision TYPE c LENGTH 1.
+      lv_actor = zcl_bd_demo_audit=>c_reviewer.
+      lv_decision = 'A'.
+      IF iv_code = 'BD_BREJ'.
+        lv_decision = 'R'.
+      ELSEIF iv_code = 'BD_BSELF'.
+        lv_actor = zcl_bd_demo_audit=>c_author.
+      ENDIF.
+      IF mo_review->decide( it_items = lt_items it_preview = lt_current
+        iv_actor = lv_actor iv_decision = lv_decision iv_reason = ls_field-value ) = abap_false.
+        MESSAGE 'Demo decision refused; see history' TYPE 'S' DISPLAY LIKE 'W'.
+      ENDIF.
+    ENDIF.
+    refresh( ).
+  ENDMETHOD.
+
   METHOD refresh.
     mt_rows = mo_basket->preview( it_roles = mt_roles it_links = mt_links it_assignments = mt_assign ).
+    mo_review->sync( it_items = mo_basket->entries( ) it_preview = mt_rows ).
+    mt_history = mo_review->history( ).
+    DATA lv_header TYPE lvc_title.
+    lv_header = |Demo basket - { mo_review->state( ) } - no execution|.
+    mo_alv->get_display_settings( )->set_list_header( lv_header ).
     mo_alv->refresh( ).
+    mo_history->refresh( ).
+  ENDMETHOD.
+
+  METHOD release.
+    IF mo_split IS BOUND.
+      mo_split->free( EXCEPTIONS OTHERS = 1 ).
+    ENDIF.
+    CLEAR: mo_split, mo_alv, mo_history, mo_review, mo_basket,
+           mt_history, mt_rows, mt_roles, mt_links, mt_assign, mv_date.
   ENDMETHOD.
 ENDCLASS.

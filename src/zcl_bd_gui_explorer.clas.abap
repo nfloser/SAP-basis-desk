@@ -209,6 +209,9 @@ CLASS zcl_bd_gui_explorer IMPLEMENTATION.
       RETURN.
     ENDIF.
     IF node_key = 'ALL' AND mo_navigation IS BOUND.
+      IF mo_basket IS BOUND.
+        mo_basket->review_menu( menu ).
+      ENDIF.
       DATA(lt_favorites) = mo_navigation->favorites( ).
       LOOP AT lt_favorites INTO DATA(lv_key).
         READ TABLE mt_role_nodes INTO DATA(ls_fav) WITH TABLE KEY node_key = lv_key.
@@ -247,6 +250,19 @@ CLASS zcl_bd_gui_explorer IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD on_menu_select.
+    IF node_key = 'ALL' AND mo_basket IS BOUND AND
+       ( fcode = 'BD_BSUB' OR fcode = 'BD_BAPP' OR fcode = 'BD_BREJ' OR fcode = 'BD_BSELF' ).
+      TRY.
+          mo_basket->review_action( fcode ).
+          cl_gui_cfw=>flush( EXCEPTIONS OTHERS = 1 ).
+          IF sy-subrc <> 0.
+            toolbar_failed( ).
+          ENDIF.
+        CATCH cx_root.
+          toolbar_failed( ).
+      ENDTRY.
+      RETURN.
+    ENDIF.
     IF node_key = zcl_bd_drop_selection=>c_target AND mo_drag IS BOUND.
       TRY.
           CASE fcode.
@@ -524,6 +540,9 @@ CLASS zcl_bd_gui_explorer IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD release_controls.
+    IF mo_basket IS BOUND.
+      mo_basket->release( ).
+    ENDIF.
     IF mo_drag IS BOUND.
       mo_drag->release( ).
       CLEAR mo_drag.
