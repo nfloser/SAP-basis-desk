@@ -911,13 +911,15 @@ CLASS lcl_migration IMPLEMENTATION.
           status = 'BLOCKED' note = 'Unexpected source parent or existing target reference.' ) TO rt_steps.
       ELSEIF ls_link-member_name = iv_old.
         DATA lv_parent_count TYPE i.
-        CLEAR lv_parent_count.
-        LOOP AT it_roles TRANSPORTING NO FIELDS
+        DATA lv_parent_kind TYPE ty_role-role_kind.
+        CLEAR: lv_parent_count, lv_parent_kind.
+        LOOP AT it_roles INTO ls_role
           WHERE system_id = iv_system AND client_id = iv_client
-            AND role_name = ls_link-composite_name AND role_kind = 'COMPOSITE'.
+            AND role_name = ls_link-composite_name.
           lv_parent_count = lv_parent_count + 1.
+          lv_parent_kind = ls_role-role_kind.
         ENDLOOP.
-        IF lv_parent_count <> 1.
+        IF lv_parent_count <> 1 OR lv_parent_kind <> 'COMPOSITE'.
           APPEND VALUE #( action = 'CHECK_MEMBERSHIP' object_name = ls_link-composite_name
             status = 'BLOCKED' note = 'Missing or ambiguous composite parent in this scope.' ) TO rt_steps.
         ENDIF.
@@ -1012,6 +1014,9 @@ CLASS ltc_migration DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARML
     METHODS invalid_reference FOR TESTING.
     METHODS dangling_target FOR TESTING.
     METHODS delete_gate_order FOR TESTING.
+    METHODS future_assignment FOR TESTING.
+    METHODS other_scope_target FOR TESTING.
+    METHODS ambiguous_parent FOR TESTING.
 ENDCLASS.
 
 CLASS ltc_migration IMPLEMENTATION.
@@ -1126,6 +1131,45 @@ CLASS ltc_migration IMPLEMENTATION.
       iv_system = 'DEV' iv_client = '100' iv_old = 'DEMO_READER'
       iv_new = 'DEMO_NEW' iv_date = '20260101' ).
     cl_abap_unit_assert=>assert_equals( act = lines( lt_steps ) exp = 1 ).
+    cl_abap_unit_assert=>assert_equals( act = lt_steps[ 1 ]-status exp = 'BLOCKED' ).
+  ENDMETHOD.
+
+  METHOD future_assignment.
+    DATA(lo_demo) = NEW lcl_demo( ).
+    DATA(lt_steps) = lcl_migration=>preview(
+      it_roles = lo_demo->lif_inventory~list_roles( )
+      it_links = VALUE #( )
+      it_assignments = VALUE #( ( system_id = 'DEV' client_id = '100' user_name = 'DEMO_USER01'
+        role_name = 'DEMO_READER' valid_from = '20270101' valid_to = '20271231' origin = 'DIRECT' ) )
+      iv_system = 'DEV' iv_client = '100' iv_old = 'DEMO_READER'
+      iv_new = 'DEMO_NEW' iv_date = '20260101' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_steps[ action = 'ADD_DIRECT' ]-valid_from exp = '20270101' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_steps[ action = 'ADD_DIRECT' ]-valid_to exp = '20271231' ).
+  ENDMETHOD.
+
+  METHOD other_scope_target.
+    DATA(lo_demo) = NEW lcl_demo( ).
+    DATA(lt_steps) = lcl_migration=>preview(
+      it_roles = lo_demo->lif_inventory~list_roles( )
+      it_links = lo_demo->lif_inventory~list_memberships( )
+      it_assignments = lo_demo->lif_inventory~list_assignments( )
+      iv_system = 'DEV' iv_client = '100' iv_old = 'DEMO_READER'
+      iv_new = 'DEMO_REVIEW' iv_date = '20260101' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_steps[ 1 ]-action exp = 'COPY_ROLE' ).
+  ENDMETHOD.
+
+  METHOD ambiguous_parent.
+    DATA(lo_demo) = NEW lcl_demo( ).
+    DATA(lt_roles) = lo_demo->lif_inventory~list_roles( ).
+    APPEND VALUE #( system_id = 'DEV' client_id = '100'
+      role_name = 'DEMO_TEAM' role_kind = 'SINGLE' ) TO lt_roles.
+    DATA(lt_steps) = lcl_migration=>preview(
+      it_roles = lt_roles it_links = lo_demo->lif_inventory~list_memberships( )
+      it_assignments = lo_demo->lif_inventory~list_assignments( )
+      iv_system = 'DEV' iv_client = '100' iv_old = 'DEMO_READER'
+      iv_new = 'DEMO_NEW' iv_date = '20260101' ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_steps ) exp = 1 ).
+    cl_abap_unit_assert=>assert_equals( act = lt_steps[ 1 ]-action exp = 'CHECK_MEMBERSHIP' ).
     cl_abap_unit_assert=>assert_equals( act = lt_steps[ 1 ]-status exp = 'BLOCKED' ).
   ENDMETHOD.
 
