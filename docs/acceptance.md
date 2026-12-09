@@ -31,6 +31,8 @@
 
 See individual feature documents for exact inputs: [environment](environment.md), [migration](migration-preview.md), [batch](batch-preview.md), [transport](transport-explorer.md), [role details](role-detail-workspace.md), [open roles](open-role-workspace.md), [differences](detail-differences.md), [navigation](navigation.md), [basket](change-basket.md), [drag/drop](drag-drop.md), [basket review](basket-review.md).
 
+| A23 | Inspect CTS evidence for archived DEV/100 and DEV/200 items | QAS MANUAL, PRD BLOCKED; DEV/200 missing evidence; archive unchanged | Not run |
+
 ## Evidence to record under #7
 
 - Tested commit, anonymized environment/version, permitted package and installation method.

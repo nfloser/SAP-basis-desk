@@ -177,7 +177,9 @@ CLASS zcl_bd_gui_explorer IMPLEMENTATION.
             mo_detail->display( ).
             mo_basket = NEW zcl_bd_gui_basket( ).
             IF mo_basket->show( io_container = lo_basket it_roles = mt_inventory
-              it_links = mt_links it_assignments = mt_assignments iv_date = mv_date ) = abap_false.
+              it_links = mt_links it_assignments = mt_assignments
+              it_requests = io_provider->list_requests( ) it_objects = io_provider->list_cts_objects( )
+              it_imports = io_provider->list_imports( ) iv_date = mv_date ) = abap_false.
               release_controls( ).
               RETURN.
             ENDIF.
@@ -261,7 +263,7 @@ CLASS zcl_bd_gui_explorer IMPLEMENTATION.
 
   METHOD on_menu_select.
     IF node_key = 'ALL' AND mo_basket IS BOUND AND
-       ( fcode = 'BD_BSUB' OR fcode = 'BD_BAPP' OR fcode = 'BD_BREJ' OR fcode = 'BD_BSELF' OR fcode = 'BD_BREV' OR fcode = 'BD_BCUR' ).
+       ( fcode = 'BD_BSUB' OR fcode = 'BD_BAPP' OR fcode = 'BD_BREJ' OR fcode = 'BD_BSELF' OR fcode = 'BD_BREV' OR fcode = 'BD_BCUR' OR fcode = 'BD_BCTS' ).
       TRY.
           mo_basket->review_action( fcode ).
           cl_gui_cfw=>flush( EXCEPTIONS OTHERS = 1 ).
