@@ -65,3 +65,7 @@ Open exactly two roles and select Differences to mark matching and one-sided sto
 ## Navigation
 
 Back/Forward and session-local favorites extend P_TREE. See [navigation](docs/navigation.md). No persistent settings.
+
+## Drag-and-drop shortcut
+
+P_TREE supports dropping a single-role leaf onto a dedicated demo basket node, then explicitly entering the target role. See [drag and drop](docs/drag-drop.md). Actual frontend validation remains pending.

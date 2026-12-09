@@ -19,6 +19,7 @@ CLASS zcl_bd_gui_explorer DEFINITION PUBLIC FINAL CREATE PUBLIC.
     DATA mo_navigation TYPE REF TO zcl_bd_navigation.
     DATA mo_toolbar TYPE REF TO cl_gui_toolbar.
     DATA mo_basket TYPE REF TO zcl_bd_gui_basket.
+    DATA mo_drag TYPE REF TO zcl_bd_gui_drag.
     DATA mo_right_split TYPE REF TO cl_gui_splitter_container.
     DATA mo_detail TYPE REF TO cl_salv_table.
     DATA mo_splitter TYPE REF TO cl_gui_splitter_container.
@@ -90,6 +91,13 @@ CLASS zcl_bd_gui_explorer IMPLEMENTATION.
           RETURN.
         ENDIF.
 
+        mo_drag = NEW zcl_bd_gui_drag( ).
+        mo_drag->prepare( EXPORTING io_tree = mo_tree it_roles = mt_role_nodes
+                          IMPORTING ev_ok = DATA(lv_drag_ready)
+                          CHANGING ct_nodes = mt_nodes ).
+        IF lv_drag_ready = abap_false.
+          CLEAR mo_drag.
+        ENDIF.
         mo_tree->add_nodes( EXPORTING table_structure_name = 'MTREESNODE'
                                       node_table = mt_nodes
                             EXCEPTIONS OTHERS = 1 ).
@@ -180,11 +188,24 @@ CLASS zcl_bd_gui_explorer IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD on_node.
+    IF node_key = zcl_bd_drop_selection=>c_target.
+      MESSAGE 'Drop a single role, then use the basket node context menu' TYPE 'S'.
+      RETURN.
+    ENDIF.
     navigate( node_key ).
   ENDMETHOD.
 
   METHOD on_menu.
     IF menu IS NOT BOUND.
+      RETURN.
+    ENDIF.
+    IF node_key = zcl_bd_drop_selection=>c_target AND mo_drag IS BOUND.
+      DATA(ls_pending) = mo_drag->pending( ).
+      IF ls_pending IS NOT INITIAL.
+        menu->add_function( fcode = 'BD_DROP_STAGE'
+          text = |Stage { ls_pending-role-system_id }/{ ls_pending-role-client_id } { ls_pending-role-role_name }| ).
+        menu->add_function( fcode = 'BD_DROP_CANCEL' text = 'Cancel dropped role' ).
+      ENDIF.
       RETURN.
     ENDIF.
     IF node_key = 'ALL' AND mo_navigation IS BOUND.
@@ -226,6 +247,26 @@ CLASS zcl_bd_gui_explorer IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD on_menu_select.
+    IF node_key = zcl_bd_drop_selection=>c_target AND mo_drag IS BOUND.
+      TRY.
+          CASE fcode.
+            WHEN 'BD_DROP_STAGE'.
+              DATA(ls_pending) = mo_drag->take( ).
+              IF ls_pending IS NOT INITIAL AND mo_basket IS BOUND.
+                mo_basket->stage( ls_pending-role ).
+                cl_gui_cfw=>flush( EXCEPTIONS OTHERS = 1 ).
+                IF sy-subrc <> 0.
+                  toolbar_failed( ).
+                ENDIF.
+              ENDIF.
+            WHEN 'BD_DROP_CANCEL'.
+              ls_pending = mo_drag->take( ).
+          ENDCASE.
+        CATCH cx_root.
+          toolbar_failed( ).
+      ENDTRY.
+      RETURN.
+    ENDIF.
     IF node_key = 'ALL' AND mo_navigation IS BOUND AND fcode CP 'F:*'.
       DATA(lt_favorites) = mo_navigation->favorites( ).
       LOOP AT lt_favorites INTO DATA(lv_favorite).
@@ -483,6 +524,10 @@ CLASS zcl_bd_gui_explorer IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD release_controls.
+    IF mo_drag IS BOUND.
+      mo_drag->release( ).
+      CLEAR mo_drag.
+    ENDIF.
     IF mo_toolbar IS BOUND.
       SET HANDLER me->on_toolbar FOR mo_toolbar ACTIVATION abap_false.
       mo_toolbar->free( EXCEPTIONS OTHERS = 1 ).
