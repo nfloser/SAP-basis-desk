@@ -31,3 +31,5 @@ The portable source is generated from the canonical global repository objects an
 12. Test the optional native [role detail workspace](role-detail-workspace.md), including exact scoped role selection, right-click menu, stale-detail clearing, resizing and Back/re-entry. The portable report does not include these GUI features.
 
 13. Test the [open-role workspace](open-role-workspace.md), toolbar selection, close, two-role inspection and reset. Actual native toolbar behavior is unverified.
+
+14. Verify [change basket](change-basket.md) staging, cancellation, collision handling and removal in the approved GUI sandbox.

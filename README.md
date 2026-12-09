@@ -53,3 +53,7 @@ P_TREE supports role leaves, native read-only context menu and a scoped detail p
 ## Open-role workspace
 
 P_TREE offers a session-local toolbar role switcher (up to five) and combined inspection of exactly two open roles. See [open role workspace](docs/open-role-workspace.md). No native tabstrip or automatic difference calculation yet.
+
+## Change basket
+
+Stage multiple scoped synthetic single-role migrations in P_TREE via the context menu. The separate basket ALV shows all proposals or blocked/held diagnostics. See [change basket](docs/change-basket.md). No execution.
