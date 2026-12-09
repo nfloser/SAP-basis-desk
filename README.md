@@ -4,11 +4,15 @@ Native ABAP administration workspace for SAP landscapes.
 
 **Development preview — synthetic data only.** The default branch contains the integrated demo source, not a released or SAP-runtime-validated product. No live SAP data is accessed and no changes are executed. Repository CI checks metadata and parses ABAP; it does not run ABAP Unit or activate the report. Sandbox verification is tracked in [#7](https://github.com/nfloser/SAP-basis-desk/issues/7).
 
-The executable report `ZBD_EXPLORER` is the thin selection/dispatch entry point for 20 global ABAP classes and three interfaces. Separate inventory, migration and transport UI controllers receive the provider interface; a shared SALV class handles flat displays. It makes no RFC calls and changes no SAP data. See [modular architecture and object installation order](docs/modular-architecture.md).
+The executable report `ZBD_EXPLORER` is the thin selection/dispatch entry point for 28 global ABAP classes and three interfaces. Separate inventory, migration and transport UI controllers receive the provider interface; a shared SALV class handles flat displays. It makes no RFC calls and changes no SAP data. See [modular architecture](docs/modular-architecture.md) and [object installation order](docs/install-order.md).
+
+## Delivery status
+
+The integrated synthetic feature set is on main. The release gate is [SAP sandbox acceptance](docs/acceptance.md). Live local-reader candidates remain in draft PRs #31/#33/#35 and are not installed with this demo. Approved RFC, persistent audit, real change execution and an actual transaction code remain separate deliverables.
 
 ## Try in an approved sandbox
 
-Import the modular package via abapGit if approved, or create the individual classes/interfaces in SE24/SE80 following the [installation order](docs/modular-architecture.md). For an optional quick standalone test, paste the generated portable report into SE38. Activate, run in SE38 and leave filters blank to see synthetic inventory. Run ABAP Unit in the development environment. The serialized objects and runtime behavior have not yet been verified in an SAP system. No transaction code is delivered yet.
+Import the modular package via abapGit if approved, or create the individual classes/interfaces in SE24/SE80 following the [installation order](docs/install-order.md). For an optional quick standalone test, paste the generated portable report into SE38. Activate, run in SE38 and leave filters blank to see synthetic inventory. Run ABAP Unit in the development environment. The serialized objects and runtime behavior have not yet been verified in an SAP system. No transaction code is delivered yet.
 
 See [architecture](docs/architecture.md) and [roadmap](docs/roadmap.md).
 
@@ -24,7 +28,7 @@ Select P_ASSIGN and specify P_ROLE, P_USER or both. Leave both P_SYS and P_CLNT 
 
 The default P_LIST mode is flat SALV. P_TREE is optional native tree navigation, P_CMP compares two scopes (P_RSYS/P_RCLNT), P_USAGE and P_MEMB show membership, and P_ASSIGN shows user assignments. Only one mode is active at a time. Clear unused comparison/user fields when switching modes. The optional generated standalone report can be pasted into SE38 without abapGit; the canonical modular version uses separate global repository objects. See [environment and sandbox acceptance](docs/environment.md). Actual SAP release, permissions and GUI compatibility are not yet confirmed.
 
-**Recommended first test:** copy [the generated SALV-only report](portable/zbd_explorer.prog.abap) into SE38. It retains all read-only analysis modes except P_TREE and requires no Control Framework tree classes. Use the full source under src only when testing the optional tree. No local Python or npm installation is required.
+**Recommended first test:** copy [the generated SALV-only report](portable/zbd_explorer.prog.abap) into SE38. It retains all read-only analysis modes except P_TREE and requires no Control Framework tree classes. Install the complete modular package under src to test the full native workspace. No local Python or npm installation is required.
 
 ## Simulated role migration
 
@@ -36,7 +40,7 @@ Enable P_AUDIT in P_PLAN to display an in-memory scripted approval scenario. P_D
 
 ## Batch migration preview
 
-P_BATCH and the standard S_SCOPE multiple-selection dialog accept explicit SID/NNN pairs. Any blocked scope holds the entire batch. See [batch preview](docs/batch-preview.md). No execution or batch approval.
+P_BATCH and the standard S_SCOPE multiple-selection dialog accept explicit SID/NNN pairs. Any blocked scope holds the entire batch. See [batch preview](docs/batch-preview.md). No execution; whole-basket simulated review is available separately in P_TREE.
 
 ## Synthetic transport explorer
 
@@ -52,7 +56,7 @@ P_TREE supports role leaves, native read-only context menu and a scoped detail p
 
 ## Open-role workspace
 
-P_TREE offers a session-local toolbar role switcher (up to five) and combined inspection of exactly two open roles. See [open role workspace](docs/open-role-workspace.md). No native tabstrip or automatic difference calculation yet.
+P_TREE offers a session-local toolbar role switcher (up to five) and combined inspection of exactly two open roles. See [open role workspace](docs/open-role-workspace.md). No native tabstrip; use Differences for stored-record comparison.
 
 ## Change basket
 
