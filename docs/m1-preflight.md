@@ -43,9 +43,34 @@ After the optional preflight (or start directly here if only SE38 access is appr
 
 1. Run the existing [portable report](../portable/zbd_explorer.prog.abap) and native ABAP Unit, A01–A03. If the exact name is occupied, use a separately approved free report name; do not overwrite objects. The portable report contains later flat analysis modes; passing the small probe does not establish their compatibility.
 2. Follow the [canonical object catalog](install-order.md), reusing the five already verified objects at the same revision. The full report references all connected GUI/analysis modules even if P_LIST is selected; do not paste it before those dependencies are activated. Defer the unconnected remote/review/execution contracts (catalog entries 33–37 at the pinned baseline), and the native reader draft #59. Those are not needed for the explorer.
-3. Run native activation/ABAP Unit and landscape acceptance (A12–A14). With the five future integration objects excluded, some tests are deferred, not passed. The full-package test count must be recorded only when all required objects/test includes are installed.
+3. Run native activation/ABAP Unit and landscape acceptance (A12–A14). At the pinned baseline, 33 connected production objects remain after excluding the five unconnected integration objects. The full report still requires all 32 connected global dependencies. Record each activation result separately. Use the actual declared test counts below; omitted tests are deferred, not passed. The full-package count applies only when all required objects/test includes are installed.
 4. Verify the approved transaction separately (A21), then later scenarios only after M1 is accepted. An independent reviewer should inspect actual source/API compatibility and native evidence before accepting the milestone. No new features before M1.
 5. For any failure: record exact redacted error, class/method or report line, tested revision, component version, reproduction and expected result. One focused correction PR, then re-run the native failed check. Do not rewrite the whole project based on an unverified hypothesis.
+
+## Native test counts at the pinned baseline
+
+| Scope | Declared methods | Native execution status |
+| --- | ---: | --- |
+| Minimal role search class | 4 | Not run |
+| Standalone portable report | 104 | Not run |
+| Connected modular demo (33 production objects) | 217 | Not run |
+| Complete canonical repository (38 production objects) | 291 | Not run |
+
+These are separate suites/overlapping scopes, not additive. The 74 deferred methods belong to the unconnected remote router (23), review transition (26) and execution cursor (25). The full off-stack suite has executed 291 methods, but that is not native evidence. For staged testing, don't paste the test includes of the deferred modules and don't record them as passed. Verify actual counts in SAP; investigate missing/skipped methods.
+
+## Native GUI API compatibility checklist
+
+Source inspection identified the following high-risk standard dependencies that CI cannot execute. Check the signatures in SE24/SE37 and DDIC in SE11 only in the approved sandbox. A documented method name alone does not establish compatibility of parameters or behavior in the installed release. Do not change standard SAP objects. Check the SALV baseline first, and the remaining groups only before activating their dependent modules.
+
+| Source | Inspect locally | Runtime evidence |
+| --- | --- | --- |
+| [Shared SALV](../src/zcl_bd_alv.clas.abap) | CL_SALV_TABLE factory/display, display settings/functions/columns; LVC_TITLE | P01–P06 |
+| [Native explorer](../src/zcl_bd_gui_explorer.clas.abap) | CL_GUI_SIMPLE_TREE constructor, ADD_NODES, SET_REGISTERED_EVENTS and node double-click/context-menu events; MTREESNODE and CNTL_SIMPLE_EVENTS | A14 tree filtering and lifecycle |
+| [Native explorer](../src/zcl_bd_gui_explorer.clas.abap) | CL_GUI_TOOLBAR ADD_BUTTON, DELETE_ALL_BUTTONS, FUNCTION_SELECTED event; UI_FUNC, ICONQUICK; splitter container row/column sizing and CL_GUI_CFW FLUSH | A15/A16, resize, return and re-entry |
+| [Drag adapter](../src/zcl_bd_gui_drag.clas.abap) | CL_DRAGDROP ADD and GET_HANDLE, ON_DRAG/ON_DROP event payload and MTREESNODE-DRAGDROPID | A18, later acceptance |
+| [Basket view](../src/zcl_bd_gui_basket.clas.abap) | CL_CTMENU ADD_FUNCTION, POPUP_GET_VALUES with SVAL, CL_SALV_TABLE SET_SCREEN_POPUP and REFRESH | A17/A19/A22/A23, later acceptance |
+
+All signatures and runtime checks are currently unconfirmed. Keep an actual error attached to a specific remediation issue; don't remove controls or broaden permissions merely to get a green result. Verify the flat fallback independently if the native UI is unsupported.
 
 ## Evidence template
 
