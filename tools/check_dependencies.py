@@ -5,7 +5,7 @@ This is intentionally not an ABAP semantic checker or security certification.
 import json
 import re
 from pathlib import Path
-from export_portable import strip_tree
+from export_portable import strip_tree, PORTABLE_INTERFACES
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
@@ -60,6 +60,8 @@ def main():
     for pattern in ("*.clas.abap", "*.intf.abap", "*.prog.abap"):
         for path in SRC.glob(pattern):
             sources[path.name.split(".")[0]] = path.read_text(encoding="utf-8")
+    optional.update(name for name in sources if name.startswith('zif_bd_')
+                    and name not in PORTABLE_INTERFACES)
     graph = {name: references(source) - {name} for name, source in sources.items()}
     install = (ROOT / "docs/install-order.md").read_text(encoding="utf-8")
     order = [name.lower() for name in re.findall(r"^\d+\. `(\w+)`", install, re.M)]
@@ -73,7 +75,10 @@ def main():
     verify_portable(portable, optional)
     # The unconnected remote port/router must never be reached by the default UI.
     remote = {"zif_bd_remote_transport", "zcl_bd_remote_router"}
+    review = {"zif_bd_review_gateway", "zcl_bd_review_transition"}
     for name, source in sources.items():
+        if name not in review and references(source) & review:
+            raise ValueError(f"{name}: unconnected review boundary wired into demo")
         if name not in remote and references(source) & remote:
             raise ValueError(f"{name}: remote boundary wired into synthetic application")
         verify_demo_source(name, source)
