@@ -2,7 +2,7 @@
 
 Native ABAP administration workspace for SAP landscapes.
 
-**Development preview — synthetic data only.** The default branch contains the integrated demo source, not a released or SAP-runtime-validated product. No live SAP data is accessed and no changes are executed. Repository CI checks metadata and parses ABAP; it does not run ABAP Unit or activate the report. Sandbox verification is tracked in [#7](https://github.com/nfloser/SAP-basis-desk/issues/7).
+**Development preview — synthetic data only.** The default branch contains the integrated demo source, not a released or SAP-runtime-validated product. No live SAP data is accessed and no changes are executed. Repository CI checks metadata, parses ABAP and runs GUI-independent unit scenarios through an off-stack transpiler. This is not native ABAP Unit execution and does not activate the report. Sandbox verification is tracked in [#7](https://github.com/nfloser/SAP-basis-desk/issues/7).
 
 The executable report `ZBD_EXPLORER` is the thin selection/dispatch entry point for 28 global ABAP classes and three interfaces. Separate inventory, migration and transport UI controllers receive the provider interface; a shared SALV class handles flat displays. It makes no RFC calls and changes no SAP data. See [modular architecture](docs/modular-architecture.md) and [object installation order](docs/install-order.md).
 
@@ -77,3 +77,7 @@ P_TREE supports dropping a single-role leaf onto a dedicated demo basket node, t
 ## Whole-basket simulated review
 
 Submit and review an immutable basket revision through the ALL context menu; see [basket review](docs/basket-review.md). History is session-local and approvals have no operational effect.
+
+## Developer-only off-stack tests
+
+See [off-stack testing](docs/offstack-tests.md). No Node.js or external software is required for the SAP installation.

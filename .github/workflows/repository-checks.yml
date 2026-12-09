@@ -52,3 +52,28 @@ jobs:
           cp portable/zbd_explorer.prog.abap "$RUNNER_TEMP/basisdesk-portable/src/"
           cd "$RUNNER_TEMP/basisdesk-portable"
           npx --yes --package=@abaplint/cli@2.120.140 abaplint abaplint.json
+  offstack-unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prepare isolated canonical test sources
+        run: python3 tools/prepare_offstack.py "$RUNNER_TEMP/basisdesk-offstack"
+      - name: Install pinned developer-only test tools
+        run: |
+          cd "$RUNNER_TEMP/basisdesk-offstack"
+          npm install --no-save --no-package-lock --ignore-scripts @abaplint/transpiler-cli@2.14.46 @abaplint/runtime@2.14.46
+      - name: Transpile and check GUI-independent ABAP
+        run: |
+          cd "$RUNNER_TEMP/basisdesk-offstack"
+          ./node_modules/.bin/abap_transpile abap_transpile.json
+      - name: Execute canonical test methods
+        run: |
+          cd "$RUNNER_TEMP/basisdesk-offstack"
+          set -o pipefail
+          node output/index.mjs --keep-going | tee unit.log
+      - name: Verify every expected test ran
+        run: python3 tools/prepare_offstack.py "$RUNNER_TEMP/basisdesk-offstack" --verify-log

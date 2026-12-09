@@ -1,0 +1,7 @@
+# Off-stack unit execution
+
+This additional developer-only CI job copies the canonical interfaces and all GUI-independent testable classes, with their original test includes, to a temporary directory. It excludes the native landscape tree, GUI adapters, flat SALV controllers and report; these require actual SAP APIs. No source transformations, mocks for project logic, or per-test skips. The explicit selection is checked for dependency closure. The transpiler performs its own semantic checks and runs the existing ABAP Unit test methods on Node, not an SAP kernel.
+
+Tools are pinned to @abaplint/transpiler-cli and @abaplint/runtime 2.14.46 and open-abap-core revision 76aa3c5f5b5f5f331317c9afd8cd2bbdb72a31e3. See [transpiler](https://github.com/abaplint/transpiler) and [open-abap-core](https://github.com/open-abap/open-abap-core). The generated artifacts and npm packages exist only in the CI workspace; no new SAP dependency or installation on the user's computer. The test log must include every expected method. Transpiler failures or test failures fail this job; no continue-on-error.
+
+Off-stack results do not prove SAP semantics for all language features, DDIC, GUI, authorization, database or RFC behavior. Actual activation and ABAP Unit in SAP, optional native GUI tests and live-adapter review remain #7/#8. The initial expected suite covers 184 of 192 declared tests; the eight tree-model tests remain SAP-only because they use MTREESNODE and Control Framework constants. The final execution count must be established by the actual workflow.
