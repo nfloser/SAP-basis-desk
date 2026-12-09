@@ -38,3 +38,7 @@ Prefer importing the package using abapGit if already approved and available. Ot
 Change canonical objects only. New services require an explicit module manifest entry, metadata and associated tests. Run python3 tools/check_modules.py, python3 tools/export_portable.py, and python3 tools/export_portable.py --check on the developer/CI side. CI parses the modular objects and standalone report separately. The user does not need Python or npm in SAP.
 
 The single SAP package currently preserves existing deployment simplicity. Separate SAP subpackages can follow if useful; do not confuse physical repository objects with independent deployable services. No real SAP reads, authorization bypass, writes or RFC have been introduced. The scoped read boundary (#26) is implemented; approved live adapter work (#8) remains gated.
+
+## Isolated local reader candidate
+
+ZCL_BD_LOCAL_ROLE_POLICY handles pure scope/row/return-code rules; ZCL_BD_LOCAL_ROLE_READER is the SAP-specific candidate implementing the existing narrow interface. Both are excluded from the generated demo (optional manifest entries). Activate policy before reader, only after approved validation. See [local SAP reader](local-sap-reader.md). No live wiring is included.

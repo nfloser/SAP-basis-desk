@@ -106,5 +106,17 @@
     "global": "zcl_bd_ui_transport",
     "optional": false,
     "tests": false
+  },
+  {
+    "local": "lcl_local_role_policy",
+    "global": "zcl_bd_local_role_policy",
+    "optional": true,
+    "tests": true
+  },
+  {
+    "local": "lcl_local_role_reader",
+    "global": "zcl_bd_local_role_reader",
+    "optional": true,
+    "tests": false
   }
 ]

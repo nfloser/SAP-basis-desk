@@ -22,3 +22,7 @@ No SAP table, RFC or authorization function is called by this implementation. A 
 ## Sandbox checks
 
 P_LIST with DEV/100/DEMO_READER: one row. DEV/200/DEMO_TEAM: successful empty lookup. DEV/999/DEMO_READER: unavailable, no fallback. DEV/100/DEMO*: invalid. Clear system/client for a broader demo inventory search. Run ABAP Unit for the scoped service and demo adapter; all inputs are fictitious.
+
+## Current-client candidate
+
+The isolated branch for #30 adds a candidate local reader and pure policy; see [local SAP reader](local-sap-reader.md). It is not wired into the explorer or portable report and requires SAP approval and runtime validation before use.
