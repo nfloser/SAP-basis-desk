@@ -34,6 +34,29 @@ def main():
         assert xml.findtext(".//VSEOINTERF/CLSNAME") == name.upper()
     report = (SRC / "zbd_explorer.prog.abap").read_text(encoding="utf-8")
     assert not re.search(r"^(CLASS|INTERFACE) ", report, re.M), "Domain definitions in report"
+    # Keep the real SAP reader isolated from the default demo dependency graph.
+    live_classes = {"zcl_bd_local_role_reader", "zcl_bd_local_role_policy"}
+    assert live_classes <= {m["global"] for m in modules if m["optional"]}
+    live_reference = re.compile(r"\b(?:zcl_bd_local_role_reader|zcl_bd_local_role_policy)\b", re.I)
+    for path in SRC.glob("*.abap"):
+        if path.name.startswith(tuple(name + "." for name in live_classes)):
+            continue
+        assert not live_reference.search(path.read_text(encoding="utf-8")), (
+            f"Unexpected live-reader dependency in {path.name}"
+        )
+    portable = (ROOT / "portable/zbd_explorer.prog.abap").read_text(encoding="utf-8")
+    assert not re.search(r"\b(?:lcl_local_role_reader|lcl_local_role_policy|VIEW_AUTHORITY_CHECK)\b",
+                         portable, re.I), "Live read leaked into portable demo"
+
+    # Structural regression guard only; this does not prove SAP authorization semantics.
+    live = (SRC / "zcl_bd_local_role_reader.clas.abap").read_text(encoding="utf-8")
+    live_code = "\n".join(line.split('"', 1)[0] for line in live.splitlines()).upper()
+    assert not re.search(r"\b(CLIENT SPECIFIED|USING CLIENT|DESTINATION|INSERT|UPDATE|MODIFY|DELETE|COMMIT WORK)\b",
+                         live_code), "Unexpected cross-client, remote or write operation"
+    ordered = ["=>CHECK_SCOPE(", "AUTHORITY-CHECK OBJECT 'S_USER_AGR'",
+               "CHECK_TABLE( 'AGR_DEFINE' )", "CHECK_TABLE( 'AGR_FLAGS' )", "SELECT D~AGR_NAME"]
+    positions = [live_code.index(token) for token in ordered]
+    assert positions == sorted(positions) and len(set(positions)) == len(positions)
     for file in [ROOT / ".abapgit.xml", *SRC.glob("*.xml")]:
         ET.parse(file)
     print(f"Validated {len(modules)} global classes, {len(interfaces)} interfaces and {len(actual_tests)} test includes.")

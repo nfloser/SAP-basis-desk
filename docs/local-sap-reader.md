@@ -28,3 +28,7 @@ No actual SAP access was executed by repository development or tests. The pure p
 6. Record actual results without customer data, credentials or internal system names in the public repository. Keep the candidate unmerged/unwired until all applicable gates pass. Live UI selection and RFC remain separate tasks.
 
 No additional permanent transaction or user authorization is presumed. If approval, signatures or compatibility cannot be established, retain the synthetic demo rather than falling back to an unrestricted reader.
+
+## CI isolation
+
+Repository CI checks that both candidate classes stay outside the demo dependency graph and portable output. A source-order guard detects accidental removal/reordering of the local scope and authorization checks, or introduction of obvious cross-client/remote/write statements. These are structural checks only; authorization traces and sandbox tests are still mandatory.
