@@ -1,0 +1,33 @@
+# BasisDesk sandbox acceptance from one branch
+
+Use the same revision of this branch for every object. The reports run in a sandbox package approved for the tests. Keep screenshots and real system, role and user identifiers internal.
+
+## Install
+
+1. Download this branch as a ZIP from **Code → Download ZIP**. If abapGit is available and approved, import the branch into an approved development package. For manual installation in SE80/SE24, follow the [object order](../docs/install-order.md) through object 38. Activate production objects before adding the test includes. Create report **ZBD_EXPLORER** last for the explorer. The already installed standalone demo can keep its own program name.
+2. Run **ZBD_EXPLORER** with **Mandantenbaum / Browse landscape tree** selected and scope and role filters empty. Test the explorer and flat modes using the [acceptance matrix](../docs/acceptance.md). The optional [native preflight](../docs/m1-preflight.md) helps isolate activation and ALV issues.
+3. For the approved local data tests, activate catalog objects 39 through 46 in order. In SE80 create executable report **ZBD_LOCAL_CHECK** and paste [its source](zbd_local_check.prog.abap). Syntax check and activate. This extra report is outside the abapGit import folder. The narrower [membership check](README.md) is available if only the membership reader is approved.
+4. In SE80 open the report's **Text Elements → Selection Texts**. Save and activate the following entries.
+
+| Field | Label |
+| --- | --- |
+| P_ROLE | Rolle |
+| P_EXACT | Rolle nachschlagen |
+| P_USAGE | Sammelrollen finden |
+| P_MEMB | Mitglieder der Sammelrolle |
+| P_ASSIGN | Benutzerzuordnung prüfen |
+| P_USER | Benutzer |
+| P_DATE | Stichtag |
+
+## Check live reader results
+
+| Mode | Input and comparison |
+| --- | --- |
+| Exact role | Enter a known role and compare the reported role type with its PFCG display. |
+| Where used | Enter a single role, compare composite names with the authorized display of AGR_AGRS filtered by CHILD_AGR. |
+| Members | Enter a composite role, compare member names with AGR_AGRS filtered by AGR_NAME. |
+| Assignment | If the assignment reader and group lookup are approved, enter a known role, an exact user and a date. Compare the stored dates and date classification with the approved display of that assignment. |
+| Empty result | Query an authorized role with no membership in the selected direction. Expect a no-match message without rows. |
+| Denied result | Use a sandbox test identity without the required display authorization. Expect a denial without result rows. |
+
+Record the branch commit, SAP_BASIS release and actual activation/test outcome. Cross-client routing, live CTS and real changes require separate adapters and acceptance. The explorer uses synthetic data. The local diagnostic reads real data from the currently logged-on client only.
