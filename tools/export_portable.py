@@ -29,8 +29,8 @@ def strip_tree(source: str) -> str:
             skipping = False
         elif not skipping:
             lines.append(line)
-    if skipping or regions != 3:
-        raise ValueError("Expected three report tree regions")
+    if skipping or regions != 4:
+        raise ValueError("Expected four modular report regions")
     return "".join(lines)
 
 
