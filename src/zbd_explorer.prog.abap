@@ -11,6 +11,7 @@ PARAMETERS: p_list RADIOBUTTON GROUP md DEFAULT 'X',
             p_assign RADIOBUTTON GROUP md,
 * BEGIN OPTIONAL TREE
             p_tree RADIOBUTTON GROUP md,
+            p_local RADIOBUTTON GROUP md,
 * END OPTIONAL TREE
             p_cmp RADIOBUTTON GROUP md,
             p_plan RADIOBUTTON GROUP md,
@@ -41,6 +42,18 @@ AT SELECTION-SCREEN OUTPUT.
 
 * END OPTIONAL TREE
 START-OF-SELECTION.
+* BEGIN OPTIONAL TREE
+  IF p_local = abap_true.
+    IF p_sys IS NOT INITIAL OR p_clnt IS NOT INITIAL
+       OR p_rsys IS NOT INITIAL OR p_rclnt IS NOT INITIAL.
+      MESSAGE 'Clear system and client filters for the local SAP check' TYPE 'E'.
+    ENDIF.
+    SUBMIT zbd_local_check VIA SELECTION-SCREEN
+      WITH p_role = p_role WITH p_user = p_user WITH p_date = p_date
+      AND RETURN.
+    RETURN.
+  ENDIF.
+* END OPTIONAL TREE
   DATA ls_options TYPE zcl_bd_selection=>ty_options.
   ls_options = VALUE #( mode = 'LIST' system_id = p_sys client_input = p_clnt
     role_name = p_role user_name = p_user key_date = p_date

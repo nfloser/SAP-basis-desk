@@ -30,4 +30,8 @@ Use the same revision of this branch for every object. The reports run in a sand
 | Empty result | Query an authorized role with no membership in the selected direction. Expect a no-match message without rows. |
 | Denied result | Use a sandbox test identity without the required display authorization. Expect a denial without result rows. |
 
-Record the branch commit, SAP_BASIS release and actual activation/test outcome. Cross-client routing, live CTS and real changes require separate adapters and acceptance. The explorer uses synthetic data. The local diagnostic reads real data from the currently logged-on client only.
+Record the branch commit, SAP_BASIS release and actual activation/test outcome. Cross-client routing, live CTS and real changes require separate adapters and acceptance. The explorer's existing tree, comparison and migration modes use synthetic data.
+
+After activating ZBD_LOCAL_CHECK, run ZBD_EXPLORER and select **Read local SAP data**. Leave all four system/client fields blank. You can prefill role, user and date on the first screen or enter them on the local screen. Choose the exact role, where-used, member or assignment check there. F3 returns to the Explorer. Run ZBD_LOCAL_CHECK directly when diagnosing activation.
+
+If you install only the Explorer objects without the optional local report, defer the local menu option. The portable report excludes that option.

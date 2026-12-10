@@ -29,6 +29,7 @@
     <item><ID>S</ID><KEY>P_USAGE</KEY><ENTRY>Find parent composite roles</ENTRY><LENGTH>35</LENGTH></item>
     <item><ID>S</ID><KEY>P_USER</KEY><ENTRY>User name</ENTRY><LENGTH>17</LENGTH></item>
     <item><ID>S</ID><KEY>S_SCOPE</KEY><ENTRY>System/client (SID/NNN)</ENTRY><LENGTH>31</LENGTH></item>
+    <item><ID>S</ID><KEY>P_LOCAL</KEY><ENTRY>Read local SAP data</ENTRY><LENGTH>27</LENGTH></item>
    </TPOOL>
   </asx:values>
  </asx:abap>
