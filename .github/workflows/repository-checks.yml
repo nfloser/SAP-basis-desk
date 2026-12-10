@@ -52,6 +52,13 @@ jobs:
           cp portable/zbd_explorer.prog.abap "$RUNNER_TEMP/basisdesk-portable/src/"
           cd "$RUNNER_TEMP/basisdesk-portable"
           npx --yes --package=@abaplint/cli@2.120.140 abaplint abaplint.json
+      - name: Parse sandbox diagnostic reports separately
+        run: |
+          mkdir -p "$RUNNER_TEMP/basisdesk-diagnostics/src"
+          cp abaplint.json "$RUNNER_TEMP/basisdesk-diagnostics/"
+          cp sandbox/*.prog.abap verification/*.prog.abap verification/*.prog.xml "$RUNNER_TEMP/basisdesk-diagnostics/src/"
+          cd "$RUNNER_TEMP/basisdesk-diagnostics"
+          npx --yes --package=@abaplint/cli@2.120.140 abaplint abaplint.json
   offstack-unit:
     runs-on: ubuntu-latest
     timeout-minutes: 10
