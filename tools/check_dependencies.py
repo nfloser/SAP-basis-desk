@@ -9,6 +9,7 @@ from export_portable import strip_tree, PORTABLE_INTERFACES
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
+SUBMIT_REF = re.compile(r"\bSUBMIT\s+(zbd_\w+)\b", re.I)
 REF = re.compile(r"\b(?:zcl_bd_|zif_bd_)\w+\b", re.I)
 
 
@@ -16,7 +17,7 @@ def references(source):
     # Ignore comment-only lines; retain template expressions and ordinary code.
     code = "\n".join(line for line in source.splitlines()
                      if not line.lstrip().startswith(("*", '"')))
-    return {match.lower() for match in REF.findall(code)}
+    return {match.lower() for match in REF.findall(code) + SUBMIT_REF.findall(code)}
 
 
 def verify_order(graph, order):
@@ -56,6 +57,7 @@ def verify_demo_source(name, source):
 def main():
     modules = json.loads((ROOT / "tools/modules.json").read_text(encoding="utf-8"))
     optional = {m["global"] for m in modules if m["optional"]}
+    optional.add("zbd_local_check")
     sources = {}
     for pattern in ("*.clas.abap", "*.intf.abap", "*.prog.abap"):
         for path in SRC.glob(pattern):
