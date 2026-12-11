@@ -4,10 +4,10 @@ Use the same revision of this branch for every object. The reports run in a sand
 
 ## Install
 
-1. Download this branch as a ZIP from **Code → Download ZIP**. If abapGit is available and approved, import the branch into an approved development package. For manual installation in SE80/SE24, follow the [object order](../docs/install-order.md) through object 38. Activate production objects before adding the test includes. Create report **ZBD_EXPLORER** last for the explorer. The already installed standalone demo can keep its own program name.
-2. Run **ZBD_EXPLORER** with **Mandantenbaum / Browse landscape tree** selected and scope and role filters empty. Test the explorer and flat modes using the [acceptance matrix](../docs/acceptance.md). The optional [native preflight](../docs/m1-preflight.md) helps isolate activation and ALV issues.
-3. For the approved local data tests, activate catalog objects 39 through 46 in order. In SE80 create executable report **ZBD_LOCAL_CHECK** and paste [its source](zbd_local_check.prog.abap). Syntax check and activate. This extra report is outside the abapGit import folder. The narrower [membership check](README.md) is available if only the membership reader is approved.
-4. In SE80 open the report's **Text Elements → Selection Texts**. Save and activate the following entries.
+1. Download this branch as a ZIP from **Code → Download ZIP**. If abapGit is available and approved for the full sandbox package, import this branch into the approved development package. Both reports and their selection texts are part of the import.
+2. For manual installation in SE80/SE24, follow the [object order](../docs/install-order.md). Activate the 45 interfaces and classes first, then the executable reports **ZBD_LOCAL_CHECK** and **ZBD_EXPLORER**, in that order. Add test includes after their production dependencies activate. The portable demo can keep its own program name.
+3. Run **ZBD_EXPLORER** with **Browse landscape tree** selected and scope and role filters empty. Test the explorer and flat modes using the [acceptance matrix](../docs/acceptance.md). The optional [native preflight](../docs/m1-preflight.md) helps isolate activation and ALV issues.
+4. For a manually created **ZBD_LOCAL_CHECK**, open **Text Elements → Selection Texts** in SE80. Add the following labels, save and activate. For a manual Explorer install also apply the [Explorer selection texts](../src/zbd_explorer.prog.xml).
 
 | Field | Label |
 | --- | --- |
@@ -34,4 +34,4 @@ Record the branch commit, SAP_BASIS release and actual activation/test outcome. 
 
 After activating ZBD_LOCAL_CHECK, run ZBD_EXPLORER and select **Read local SAP data**. Leave all four system/client fields blank. You can prefill role, user and date on the first screen or enter them on the local screen. Choose the exact role, where-used, member or assignment check there. F3 returns to the Explorer. Run ZBD_LOCAL_CHECK directly when diagnosing activation.
 
-If you install only the Explorer objects without the optional local report, defer the local menu option. The portable report excludes that option.
+For a demo-only installation, use main or the portable report. The narrower [membership check](README.md) is available if only the membership reader is approved.

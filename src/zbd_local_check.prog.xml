@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<abapGit version="v1.0.0" serializer="LCL_OBJECT_PROG" serializer_version="v1.0.0">
+ <asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0">
+  <asx:values>
+   <PROGDIR><NAME>ZBD_LOCAL_CHECK</NAME><SUBC>1</SUBC><FIXPT>X</FIXPT><UCCHECK>X</UCCHECK></PROGDIR>
+   <TPOOL>
+    <item><ID>S</ID><KEY>P_ASSIGN</KEY><ENTRY>Check user assignment</ENTRY><LENGTH>29</LENGTH></item>
+    <item><ID>S</ID><KEY>P_DATE</KEY><ENTRY>Key date</ENTRY><LENGTH>16</LENGTH></item>
+    <item><ID>S</ID><KEY>P_EXACT</KEY><ENTRY>Look up role</ENTRY><LENGTH>20</LENGTH></item>
+    <item><ID>S</ID><KEY>P_MEMB</KEY><ENTRY>List composite members</ENTRY><LENGTH>30</LENGTH></item>
+    <item><ID>S</ID><KEY>P_ROLE</KEY><ENTRY>Role</ENTRY><LENGTH>12</LENGTH></item>
+    <item><ID>S</ID><KEY>P_USAGE</KEY><ENTRY>Find parent composite roles</ENTRY><LENGTH>35</LENGTH></item>
+    <item><ID>S</ID><KEY>P_USER</KEY><ENTRY>User name</ENTRY><LENGTH>17</LENGTH></item>
+   </TPOOL>
+  </asx:values>
+ </asx:abap>
+</abapGit>
