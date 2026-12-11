@@ -40,14 +40,18 @@ def main():
                     "zcl_bd_local_assign_reader", "zcl_bd_local_assign_policy"}
     assert live_classes <= {m["global"] for m in modules if m["optional"]}
     live_reference = re.compile(r"\b(?:" + "|".join(sorted(live_classes)) + r"|zif_bd_membership_reader|zif_bd_assignment_reader)\b", re.I)
+    sandbox_report = SRC / "zbd_local_check.prog.abap"
+    assert sandbox_report.is_file(), "Missing local sandbox report"
     for path in SRC.glob("*.abap"):
+        if path == sandbox_report:
+            continue
         if path.name.startswith(tuple(name + "." for name in live_classes | {"zif_bd_membership_reader", "zif_bd_assignment_reader"})):
             continue
         assert not live_reference.search(path.read_text(encoding="utf-8")), (
             f"Unexpected live-reader dependency in {path.name}"
         )
     portable = (ROOT / "portable/zbd_explorer.prog.abap").read_text(encoding="utf-8")
-    assert not re.search(r"\b(?:lcl_local_role_reader|lcl_local_role_policy|lcl_local_member_reader|lcl_local_member_policy|lif_membership_reader|lcl_local_assign_reader|lcl_local_assign_policy|lif_assignment_reader|zif_bd_assignment_reader|VIEW_AUTHORITY_CHECK)\b",
+    assert not re.search(r"\b(?:lcl_local_role_reader|lcl_local_role_policy|lcl_local_member_reader|lcl_local_member_policy|lif_membership_reader|lcl_local_assign_reader|lcl_local_assign_policy|lif_assignment_reader|zif_bd_assignment_reader|zbd_local_check|VIEW_AUTHORITY_CHECK)\b",
                          portable, re.I), "Live read leaked into portable demo"
 
     # Structural regression guard only; this does not prove SAP authorization semantics.
