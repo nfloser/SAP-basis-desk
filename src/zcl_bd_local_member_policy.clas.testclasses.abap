@@ -4,6 +4,9 @@ CLASS ltc_local_member_policy DEFINITION FINAL FOR TESTING DURATION SHORT RISK L
     METHODS setup.
     METHODS forward FOR TESTING.
     METHODS reverse FOR TESTING.
+    METHODS compare_common_and_one_sided FOR TESTING.
+    METHODS compare_an_empty_side FOR TESTING.
+    METHODS compare_both_empty FOR TESTING.
     METHODS empty FOR TESTING.
     METHODS invalid_direction FOR TESTING.
     METHODS wrong_anchor FOR TESTING.
@@ -47,6 +50,28 @@ CLASS ltc_local_member_policy IMPLEMENTATION.
                                             ( composite_name = 'DEMO_OTHER' member_name = 'DEMO_READER' ) ) ).
     cl_abap_unit_assert=>assert_equals( act = ls_result-status exp = 'FOUND' ).
     cl_abap_unit_assert=>assert_equals( act = lines( ls_result-links ) exp = 2 ).
+  ENDMETHOD.
+  METHOD compare_common_and_one_sided.
+    DATA(lt_rows) = zcl_bd_local_member_policy=>compare_parents(
+      it_left = VALUE #( ( composite_name = 'DEMO_COMMON' member_name = 'DEMO_A' )
+                         ( composite_name = 'DEMO_LEFT' member_name = 'DEMO_A' ) )
+      it_right = VALUE #( ( composite_name = 'DEMO_COMMON' member_name = 'DEMO_S' )
+                          ( composite_name = 'DEMO_RIGHT' member_name = 'DEMO_S' ) ) ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_rows ) exp = 3 ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ role_name = 'DEMO_COMMON' ]-status exp = 'MATCH' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ role_name = 'DEMO_LEFT' ]-status exp = 'LEFT ONLY' ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ role_name = 'DEMO_RIGHT' ]-status exp = 'RIGHT ONLY' ).
+  ENDMETHOD.
+  METHOD compare_an_empty_side.
+    DATA(lt_rows) = zcl_bd_local_member_policy=>compare_parents(
+      it_left = VALUE #( )
+      it_right = VALUE #( ( composite_name = 'DEMO_RIGHT' member_name = 'DEMO_S' ) ) ).
+    cl_abap_unit_assert=>assert_equals( act = lines( lt_rows ) exp = 1 ).
+    cl_abap_unit_assert=>assert_equals( act = lt_rows[ 1 ]-status exp = 'RIGHT ONLY' ).
+  ENDMETHOD.
+  METHOD compare_both_empty.
+    cl_abap_unit_assert=>assert_initial( zcl_bd_local_member_policy=>compare_parents(
+      it_left = VALUE #( ) it_right = VALUE #( ) ) ).
   ENDMETHOD.
   METHOD empty.
     DATA(ls_result) = zcl_bd_local_member_policy=>map_rows( is_query = ms_query it_rows = VALUE #( ) ).
