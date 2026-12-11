@@ -16,6 +16,8 @@ Use the same revision of this branch for every object. The reports run in a sand
 | P_USAGE | Sammelrollen finden |
 | P_MEMB | Mitglieder der Sammelrolle |
 | P_ASSIGN | Benutzerzuordnung prüfen |
+| P_CMP | Sammelrollen vergleichen |
+| P_OTHER | Zweite Einzelrolle |
 | P_USER | Benutzer |
 | P_DATE | Stichtag |
 
@@ -27,11 +29,12 @@ Use the same revision of this branch for every object. The reports run in a sand
 | Where used | Enter a single role, compare composite names with the authorized display of AGR_AGRS filtered by CHILD_AGR. |
 | Members | Enter a composite role, compare member names with AGR_AGRS filtered by AGR_NAME. |
 | Assignment | If the assignment reader and group lookup are approved, enter a known role, an exact user and a date. Compare the stored dates and date classification with the approved display of that assignment. |
+| Compare parent composites | Enter two different existing single roles from the current client. Cross-check both usage lists with AGR_AGRS. Expect MATCH for a common parent, LEFT ONLY for a parent of the first role only, and RIGHT ONLY for a parent of the second role only. Repeat with one role having no parents, then two roles without parents. A missing, composite or unauthorized role must prevent a comparison. |
 | Empty result | Query an authorized role with no membership in the selected direction. Expect a no-match message without rows. |
 | Denied result | Use a sandbox test identity without the required display authorization. Expect a denial without result rows. |
 
 Record the branch commit, SAP_BASIS release and actual activation/test outcome. Cross-client routing, live CTS and real changes require separate adapters and acceptance. The explorer's existing tree, comparison and migration modes use synthetic data.
 
-After activating ZBD_LOCAL_CHECK, run ZBD_EXPLORER and select **Read local SAP data**. Leave all four system/client fields blank. You can prefill role, user and date on the first screen or enter them on the local screen. Choose the exact role, where-used, member or assignment check there. F3 returns to the Explorer. Run ZBD_LOCAL_CHECK directly when diagnosing activation.
+After activating ZBD_LOCAL_CHECK, run ZBD_EXPLORER and select **Read local SAP data**. Leave all four system/client fields blank. You can prefill role, user and date on the first screen or enter them on the local screen. Choose the exact role, where-used, member, assignment or parent-comparison check there. F3 returns to the Explorer. Run ZBD_LOCAL_CHECK directly when diagnosing activation.
 
 For a demo-only installation, use main or the portable report. The narrower [membership check](README.md) is available if only the membership reader is approved.
