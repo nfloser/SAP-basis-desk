@@ -26,6 +26,20 @@ class DependencyChecks(unittest.TestCase):
         self.assertEqual(references("DATA x TYPE REF TO ZCL_BD_TEST.\n* zif_bd_ignored"),
                          {"zcl_bd_test"})
 
+    def test_static_submit_requires_installed_report(self):
+        graph = {
+            "zbd_explorer": references("SUBMIT zbd_local_check VIA SELECTION-SCREEN."),
+            "zbd_local_check": set(),
+        }
+        with self.assertRaises(ValueError):
+            verify_order(graph, ["zbd_explorer", "zbd_local_check"])
+        verify_order(graph, ["zbd_local_check", "zbd_explorer"])
+
+    def test_portable_report_cannot_submit_optional_report(self):
+        with self.assertRaises(ValueError):
+            verify_portable({"zbd_explorer": "SUBMIT zbd_local_check AND RETURN."},
+                            {"zbd_local_check"})
+
     def test_optional_leak(self):
         with self.assertRaises(ValueError):
             verify_portable({"report": "DATA x TYPE REF TO zcl_bd_gui.",
