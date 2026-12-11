@@ -5,6 +5,8 @@ PARAMETERS p_exact RADIOBUTTON GROUP md DEFAULT 'X'.
 PARAMETERS p_usage RADIOBUTTON GROUP md.
 PARAMETERS p_memb RADIOBUTTON GROUP md.
 PARAMETERS p_assign RADIOBUTTON GROUP md.
+PARAMETERS p_cmp RADIOBUTTON GROUP md.
+PARAMETERS p_other TYPE agr_define-agr_name.
 PARAMETERS p_user TYPE agr_users-uname.
 PARAMETERS p_date TYPE d DEFAULT sy-datum.
 
@@ -14,7 +16,9 @@ START-OF-SELECTION.
   ls_anchor-client_id = sy-mandt.
   ls_anchor-role_name = p_role.
 
-  IF p_exact = abap_true.
+  IF p_cmp = abap_true.
+    PERFORM compare_parents USING ls_anchor.
+  ELSEIF p_exact = abap_true.
     DATA(lo_role) = NEW zcl_bd_local_role_reader( ).
     DATA(ls_role) = lo_role->zif_bd_role_reader~read_role( ls_anchor ).
     PERFORM check_status USING ls_role-status.
@@ -65,6 +69,53 @@ START-OF-SELECTION.
     zcl_bd_alv=>show( EXPORTING iv_title = 'BasisDesk: local composite role relationships'
                       CHANGING ct_table = lt_display ).
   ENDIF.
+
+FORM compare_parents USING is_left TYPE zif_bd_role_reader=>ty_query.
+  IF p_other IS INITIAL OR p_other = is_left-role_name.
+    MESSAGE 'Enter a second, distinct single role for comparison' TYPE 'E'.
+  ENDIF.
+
+  DATA(ls_right) = is_left.
+  ls_right-role_name = p_other.
+  DATA lo_role TYPE REF TO zif_bd_role_reader.
+  lo_role = NEW zcl_bd_local_role_reader( ).
+  DATA(ls_left_role) = lo_role->read_role( is_left ).
+  PERFORM check_status USING ls_left_role-status.
+  DATA(ls_right_role) = lo_role->read_role( ls_right ).
+  PERFORM check_status USING ls_right_role-status.
+  IF ls_left_role-roles[ 1 ]-role_kind <> 'SINGLE'
+     OR ls_right_role-roles[ 1 ]-role_kind <> 'SINGLE'.
+    MESSAGE 'Both roles must be single roles' TYPE 'E'.
+  ENDIF.
+
+  DATA lo_membership TYPE REF TO zif_bd_membership_reader.
+  lo_membership = NEW zcl_bd_local_member_reader( ).
+  DATA(ls_left) = lo_membership->read_links( VALUE #(
+    anchor = is_left direction = zif_bd_membership_reader=>c_usage ) ).
+  IF ls_left-status <> zif_bd_role_reader=>c_empty.
+    PERFORM check_status USING ls_left-status.
+  ENDIF.
+  DATA(ls_right_links) = lo_membership->read_links( VALUE #(
+    anchor = ls_right direction = zif_bd_membership_reader=>c_usage ) ).
+  IF ls_right_links-status <> zif_bd_role_reader=>c_empty.
+    PERFORM check_status USING ls_right_links-status.
+  ENDIF.
+
+  DATA(lt_rows) = zcl_bd_local_member_policy=>compare_parents(
+    it_left = ls_left-links it_right = ls_right_links-links ).
+  IF lt_rows IS INITIAL.
+    MESSAGE 'Neither role belongs to a composite role in this client' TYPE 'S'.
+    RETURN.
+  ENDIF.
+  WRITE: / 'System:', is_left-system_id, 'Client:', is_left-client_id,
+         / 'Left role:', is_left-role_name,
+         / 'Right role:', ls_right-role_name.
+  ULINE.
+  WRITE: / 'Composite role', 35 'Membership'.
+  LOOP AT lt_rows INTO DATA(ls_row).
+    WRITE: / ls_row-role_name, 35 ls_row-status.
+  ENDLOOP.
+ENDFORM.
 
 FORM check_status USING iv_status TYPE zif_bd_role_reader=>ty_status.
   CASE iv_status.
