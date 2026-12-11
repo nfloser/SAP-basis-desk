@@ -11,6 +11,10 @@ CLASS zcl_bd_local_member_policy DEFINITION PUBLIC FINAL CREATE PUBLIC.
     CLASS-METHODS map_rows IMPORTING is_query TYPE zif_bd_membership_reader=>ty_query
                                      it_rows TYPE ty_raw_rows
                            RETURNING VALUE(rs_result) TYPE zif_bd_membership_reader=>ty_result.
+    CLASS-METHODS compare_parents
+      IMPORTING it_left TYPE zif_bd_types=>ty_memberships
+                it_right TYPE zif_bd_types=>ty_memberships
+      RETURNING VALUE(rt_rows) TYPE zcl_bd_role_compare=>ty_rows.
     CLASS-METHODS validate_response
       IMPORTING is_query TYPE zif_bd_membership_reader=>ty_query
                 is_response TYPE zif_bd_membership_reader=>ty_result
@@ -59,6 +63,14 @@ CLASS zcl_bd_local_member_policy IMPLEMENTATION.
     ELSE.
       rs_result-status = zif_bd_role_reader=>c_found.
     ENDIF.
+  ENDMETHOD.
+
+  METHOD compare_parents.
+    DATA(lt_left) = VALUE zif_bd_types=>ty_roles(
+      FOR ls_left IN it_left ( role_name = ls_left-composite_name role_kind = 'COMPOSITE' ) ).
+    DATA(lt_right) = VALUE zif_bd_types=>ty_roles(
+      FOR ls_right IN it_right ( role_name = ls_right-composite_name role_kind = 'COMPOSITE' ) ).
+    rt_rows = zcl_bd_role_compare=>compare( it_left = lt_left it_right = lt_right ).
   ENDMETHOD.
 
   METHOD validate_response.
