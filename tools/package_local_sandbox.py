@@ -8,6 +8,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 from check_dependencies import ROOT, SRC, references, verify_order
 
 ENTRY = "zbd_local_check"
+DDIC_CHECK = ROOT / "sandbox/zbd_local_ddic_check.prog.abap"
 
 
 def package(output, revision):
@@ -45,6 +46,12 @@ def package(output, revision):
         "# BasisDesk local reader sandbox package",
         "",
         f"Source revision `{revision}`. Use one revision for all files.",
+        "",
+        "To check field availability before installation, create and activate the optional "
+        "[ZBD_LOCAL_DDIC_CHECK](sandbox/zbd_local_ddic_check.prog.abap) report in SE38, "
+        "then execute it. It inspects active DDIC field names. Record any reported "
+        "findings and verify them in SE11 before proceeding. SAP activation, data semantics "
+        "and authorization still require the tests below.",
         "",
         "Use an approved sandbox package. Create or reuse these global interfaces "
         "and classes in SE24/SE80, then activate the report in SE38. Reuse an existing "
@@ -91,7 +98,7 @@ def package(output, revision):
     ]
     with ZipFile(output, "w", ZIP_DEFLATED) as archive:
         archive.writestr("INSTALL.md", "\n".join(guide))
-        for path in [*(sources[name] for name in order), *test_files]:
+        for path in [DDIC_CHECK, *(sources[name] for name in order), *test_files]:
             archive.writestr(path.relative_to(ROOT).as_posix(), path.read_bytes())
 
 

@@ -58,7 +58,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/basisdesk-diagnostics/src"
           cp abaplint.json "$RUNNER_TEMP/basisdesk-diagnostics/"
-          cp sandbox/*.prog.abap verification/*.prog.abap verification/*.prog.xml "$RUNNER_TEMP/basisdesk-diagnostics/src/"
+          cp sandbox/*.prog.abap sandbox/*.prog.xml verification/*.prog.abap verification/*.prog.xml "$RUNNER_TEMP/basisdesk-diagnostics/src/"
           cd "$RUNNER_TEMP/basisdesk-diagnostics"
           npx --yes --package=@abaplint/cli@2.120.140 abaplint abaplint.json
   offstack-unit:
