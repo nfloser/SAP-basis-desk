@@ -11,6 +11,8 @@
     <item><ID>S</ID><KEY>P_ROLE</KEY><ENTRY>Role</ENTRY><LENGTH>12</LENGTH></item>
     <item><ID>S</ID><KEY>P_USAGE</KEY><ENTRY>Find parent composite roles</ENTRY><LENGTH>35</LENGTH></item>
     <item><ID>S</ID><KEY>P_USER</KEY><ENTRY>User name</ENTRY><LENGTH>17</LENGTH></item>
+    <item><ID>S</ID><KEY>P_CMP</KEY><ENTRY>Compare parent composites</ENTRY><LENGTH>33</LENGTH></item>
+    <item><ID>S</ID><KEY>P_OTHER</KEY><ENTRY>Second single role</ENTRY><LENGTH>26</LENGTH></item>
    </TPOOL>
   </asx:values>
  </asx:abap>

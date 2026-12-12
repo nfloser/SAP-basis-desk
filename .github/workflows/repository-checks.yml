@@ -14,8 +14,10 @@ jobs:
         run: python3 tools/export_portable.py --check
       - name: Verify modular repository objects
         run: python3 tools/check_modules.py
-      - name: Test dependency check helper
-        run: python3 -m unittest discover -s tools -p 'test_check_dependencies.py'
+      - name: Test repository check helpers
+        run: python3 -m unittest discover -s tools
+      - name: Verify canonical selection texts
+        run: python3 tools/check_selection_texts.py
       - name: Verify install order and demo isolation
         run: python3 tools/check_dependencies.py
       - name: Validate XML and report source pairing
@@ -56,7 +58,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/basisdesk-diagnostics/src"
           cp abaplint.json "$RUNNER_TEMP/basisdesk-diagnostics/"
-          cp sandbox/*.prog.abap verification/*.prog.abap verification/*.prog.xml "$RUNNER_TEMP/basisdesk-diagnostics/src/"
+          cp sandbox/*.prog.abap sandbox/*.prog.xml verification/*.prog.abap verification/*.prog.xml "$RUNNER_TEMP/basisdesk-diagnostics/src/"
           cd "$RUNNER_TEMP/basisdesk-diagnostics"
           npx --yes --package=@abaplint/cli@2.120.140 abaplint abaplint.json
   offstack-unit:
@@ -84,3 +86,16 @@ jobs:
           node output/index.mjs --keep-going | tee unit.log
       - name: Verify every expected test ran
         run: python3 tools/prepare_offstack.py "$RUNNER_TEMP/basisdesk-offstack" --verify-log
+  sandbox-package:
+    needs: [metadata, abap-parser, offstack-unit]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Package ordered SAP sandbox sources
+        run: python3 tools/package_local_sandbox.py basisdesk-local-sandbox.zip --revision "$(git rev-parse HEAD)"
+      - name: Upload manual sandbox package
+        uses: actions/upload-artifact@v4
+        with:
+          name: basisdesk-local-sandbox
+          path: basisdesk-local-sandbox.zip
+          if-no-files-found: error

@@ -45,7 +45,8 @@ START-OF-SELECTION.
 * BEGIN OPTIONAL TREE
   IF p_local = abap_true.
     IF p_sys IS NOT INITIAL OR p_clnt IS NOT INITIAL
-       OR p_rsys IS NOT INITIAL OR p_rclnt IS NOT INITIAL.
+       OR p_rsys IS NOT INITIAL OR p_rclnt IS NOT INITIAL
+       OR s_scope[] IS NOT INITIAL.
       MESSAGE 'Clear system and client filters for the local SAP check' TYPE 'E'.
     ENDIF.
     SUBMIT zbd_local_check VIA SELECTION-SCREEN

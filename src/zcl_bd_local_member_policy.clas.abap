@@ -1,6 +1,11 @@
 CLASS zcl_bd_local_member_policy DEFINITION PUBLIC FINAL CREATE PUBLIC.
   PUBLIC SECTION.
     CONSTANTS c_max_rows TYPE i VALUE 1000.
+    CONSTANTS c_not_single TYPE zif_bd_role_reader=>ty_status VALUE 'NOT_SINGLE'.
+    TYPES: BEGIN OF ty_comparison,
+             status TYPE zif_bd_role_reader=>ty_status,
+             rows TYPE zcl_bd_role_compare=>ty_rows,
+           END OF ty_comparison.
     TYPES: BEGIN OF ty_raw,
              composite_name TYPE zif_bd_types=>ty_role-role_name,
              member_name TYPE zif_bd_types=>ty_role-role_name,
@@ -11,9 +16,24 @@ CLASS zcl_bd_local_member_policy DEFINITION PUBLIC FINAL CREATE PUBLIC.
     CLASS-METHODS map_rows IMPORTING is_query TYPE zif_bd_membership_reader=>ty_query
                                      it_rows TYPE ty_raw_rows
                            RETURNING VALUE(rs_result) TYPE zif_bd_membership_reader=>ty_result.
+    CLASS-METHODS compare_parents
+      IMPORTING it_left TYPE zif_bd_types=>ty_memberships
+                it_right TYPE zif_bd_types=>ty_memberships
+      RETURNING VALUE(rt_rows) TYPE zcl_bd_role_compare=>ty_rows.
+    CLASS-METHODS read_parent_comparison
+      IMPORTING io_roles TYPE REF TO zif_bd_role_reader
+                io_memberships TYPE REF TO zif_bd_membership_reader
+                is_left TYPE zif_bd_role_reader=>ty_query
+                iv_other TYPE zif_bd_role_reader=>ty_query-role_name
+      RETURNING VALUE(rs_result) TYPE ty_comparison.
     CLASS-METHODS validate_response
       IMPORTING is_query TYPE zif_bd_membership_reader=>ty_query
                 is_response TYPE zif_bd_membership_reader=>ty_result
+      RETURNING VALUE(rs_result) TYPE zif_bd_membership_reader=>ty_result.
+  PRIVATE SECTION.
+    CLASS-METHODS read_usage
+      IMPORTING io_reader TYPE REF TO zif_bd_membership_reader
+                is_role TYPE zif_bd_role_reader=>ty_query
       RETURNING VALUE(rs_result) TYPE zif_bd_membership_reader=>ty_result.
 ENDCLASS.
 
@@ -59,6 +79,74 @@ CLASS zcl_bd_local_member_policy IMPLEMENTATION.
     ELSE.
       rs_result-status = zif_bd_role_reader=>c_found.
     ENDIF.
+  ENDMETHOD.
+
+  METHOD compare_parents.
+    DATA(lt_left) = VALUE zif_bd_types=>ty_roles(
+      FOR ls_left IN it_left ( role_name = ls_left-composite_name role_kind = 'COMPOSITE' ) ).
+    DATA(lt_right) = VALUE zif_bd_types=>ty_roles(
+      FOR ls_right IN it_right ( role_name = ls_right-composite_name role_kind = 'COMPOSITE' ) ).
+    rt_rows = zcl_bd_role_compare=>compare( it_left = lt_left it_right = lt_right ).
+  ENDMETHOD.
+
+  METHOD read_parent_comparison.
+    DATA(ls_right) = is_left.
+    ls_right-role_name = iv_other.
+    rs_result-status = zif_bd_role_reader=>c_invalid.
+    IF is_left-role_name = iv_other
+       OR zcl_bd_scoped_read=>valid_query( is_left ) = abap_false
+       OR zcl_bd_scoped_read=>valid_query( ls_right ) = abap_false.
+      RETURN.
+    ENDIF.
+    IF io_memberships IS NOT BOUND.
+      rs_result-status = zif_bd_role_reader=>c_error.
+      RETURN.
+    ENDIF.
+
+    DATA(ls_left_role) = zcl_bd_scoped_read=>read( io_reader = io_roles is_query = is_left ).
+    rs_result-status = ls_left_role-status.
+    IF rs_result-status <> zif_bd_role_reader=>c_found.
+      RETURN.
+    ENDIF.
+    DATA(ls_right_role) = zcl_bd_scoped_read=>read( io_reader = io_roles is_query = ls_right ).
+    rs_result-status = ls_right_role-status.
+    IF rs_result-status <> zif_bd_role_reader=>c_found.
+      RETURN.
+    ENDIF.
+    IF ls_left_role-roles[ 1 ]-role_kind <> 'SINGLE'
+       OR ls_right_role-roles[ 1 ]-role_kind <> 'SINGLE'.
+      rs_result-status = c_not_single.
+      RETURN.
+    ENDIF.
+
+    DATA(ls_left_links) = read_usage( io_reader = io_memberships is_role = is_left ).
+    rs_result-status = ls_left_links-status.
+    IF rs_result-status <> zif_bd_role_reader=>c_found
+       AND rs_result-status <> zif_bd_role_reader=>c_empty.
+      RETURN.
+    ENDIF.
+    DATA(ls_right_links) = read_usage( io_reader = io_memberships is_role = ls_right ).
+    rs_result-status = ls_right_links-status.
+    IF rs_result-status <> zif_bd_role_reader=>c_found
+       AND rs_result-status <> zif_bd_role_reader=>c_empty.
+      RETURN.
+    ENDIF.
+    rs_result-rows = compare_parents(
+      it_left = ls_left_links-links it_right = ls_right_links-links ).
+    rs_result-status = zif_bd_role_reader=>c_found.
+  ENDMETHOD.
+
+  METHOD read_usage.
+    DATA ls_query TYPE zif_bd_membership_reader=>ty_query.
+    ls_query-anchor = is_role.
+    ls_query-direction = zif_bd_membership_reader=>c_usage.
+    TRY.
+        DATA(ls_reply) = io_reader->read_links( ls_query ).
+        rs_result = validate_response( is_query = ls_query is_response = ls_reply ).
+      CATCH cx_root.
+        rs_result-query = ls_query.
+        rs_result-status = zif_bd_role_reader=>c_error.
+    ENDTRY.
   ENDMETHOD.
 
   METHOD validate_response.

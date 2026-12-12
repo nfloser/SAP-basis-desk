@@ -3,6 +3,7 @@ CLASS zcl_bd_local_role_policy DEFINITION PUBLIC FINAL CREATE PUBLIC.
     TYPES: BEGIN OF ty_raw_role,
              role_name TYPE zif_bd_types=>ty_role-role_name,
              composite_flag TYPE c LENGTH 32,
+             flag_type TYPE c LENGTH 10,
            END OF ty_raw_role,
            ty_raw_roles TYPE STANDARD TABLE OF ty_raw_role WITH EMPTY KEY.
 
@@ -57,7 +58,7 @@ CLASS zcl_bd_local_role_policy IMPLEMENTATION.
       RETURN.
     ENDIF.
     READ TABLE it_rows INDEX 1 INTO DATA(ls_raw).
-    IF ls_raw-role_name <> is_query-role_name.
+    IF ls_raw-role_name <> is_query-role_name OR ls_raw-flag_type <> 'COLL_AGR'.
       RETURN.
     ENDIF.
     DATA lv_kind TYPE zif_bd_types=>ty_role-role_kind.

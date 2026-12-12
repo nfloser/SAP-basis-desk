@@ -10,7 +10,11 @@ The exact SAP_BASIS support package, frontend version, availability of individua
 
 ## Selection-screen labels
 
-The modular report ships selection texts in the repository master language (English) in its abapGit program metadata. If you paste only the portable ABAP source, maintain those separately in SE80 under **Goto → Text Elements → Selection Texts**. Use the KEY and ENTRY pairs from the [report metadata](../src/zbd_explorer.prog.xml), skip P_TREE for the portable report, then save and activate the text elements. Enter the source system/client in P_SYS and P_CLNT. Use P_RSYS and P_RCLNT for the right side of a comparison, and P_NEW for a simulated role change. Clear the right-side and target fields when switching to a mode that does not use them.
+The modular report ships selection texts in the repository master language (English) in its abapGit program metadata. For changes to canonical selection-screen fields, update their matching `S` entries in the report XML. CI checks the field keys and rejects missing, stale, duplicate or empty labels. If you paste only the portable ABAP source, maintain those separately in SE80 under **Goto → Text Elements → Selection Texts**. Use the KEY and ENTRY pairs from the [report metadata](../src/zbd_explorer.prog.xml), skip P_TREE for the portable report, then save and activate the text elements. Enter the source system/client in P_SYS and P_CLNT. Use P_RSYS and P_RCLNT for the right side of a comparison, and P_NEW for a simulated role change. Clear the right-side and target fields when switching to a mode that does not use them.
+
+## Native local reader scope check
+
+On the sandbox candidate, switch from **Preview multiple clients** to **Read local SAP data** with an entry still present in **System/client (SID/NNN)** (`S_SCOPE`). Leave `P_SYS`, `P_CLNT`, `P_RSYS` and `P_RCLNT` blank. Execute and verify that the Explorer asks you to clear the scope filters without opening `ZBD_LOCAL_CHECK`. Clear the multiple-selection list, execute again and verify that the local report opens for the signed-in system and client. Repeat with a saved variant containing an entry in the multiple-selection list.
 
 ## Manual installation and test checklist
 
