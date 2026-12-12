@@ -1,0 +1,69 @@
+"""Stage the same synthetic M1 source bundle for the parser and SAP tester."""
+import argparse
+from pathlib import Path
+import shutil
+
+from check_dependencies import ROOT, references, verify_demo_source, verify_order
+
+# Five canonical globals and the separate native diagnostic, in activation order.
+SOURCES = (
+    "src/zif_bd_types.intf.abap",
+    "src/zif_bd_inventory.intf.abap",
+    "src/zcl_bd_demo_provider.clas.abap",
+    "src/zcl_bd_role_search.clas.abap",
+    "src/zcl_bd_alv.clas.abap",
+    "verification/zbd_m1_probe.prog.abap",
+)
+TEST_INCLUDE = "src/zcl_bd_role_search.clas.testclasses.abap"
+
+
+def prepare(destination, revision):
+    sources = [ROOT / file for file in SOURCES]
+    order = [file.name.split(".", 1)[0] for file in sources]
+    graph = {}
+    for name, file in zip(order, sources):
+        code = file.read_text(encoding="utf-8")
+        verify_demo_source(name, code)
+        graph[name] = references(code) - {name}
+    verify_order(graph, order)
+
+    test = ROOT / TEST_INCLUDE
+    foreign = references(test.read_text(encoding="utf-8")) - graph.keys()
+    if foreign:
+        raise ValueError(f"{test.name}: dependency outside the preflight: {sorted(foreign)}")
+
+    source_dir = destination / "src"
+    source_dir.mkdir(parents=True)
+    metadata = [file.with_suffix(".xml") for file in sources]
+    for file in [*sources, *metadata, test]:
+        shutil.copyfile(file, source_dir / file.name)
+    shutil.copyfile(ROOT / "abaplint.json", destination / "abaplint.json")
+
+    ordered_links = "\n".join(
+        f"{index}. [{name.upper()}](src/{file.name})"
+        for index, (name, file) in enumerate(zip(order, sources), 1)
+    )
+    runbook = f"https://github.com/nfloser/SAP-basis-desk/blob/{revision}/docs/m1-preflight.md"
+    (destination / "INSTALL.md").write_text(
+        f"""# BasisDesk M1 native preflight
+
+Source revision `{revision}`. CI prepares and parses this diagnostic; SAP results are pending.
+
+Use an approved sandbox package. Create or reuse these five global objects in SE24/SE80, then create the diagnostic report in SE38. Reuse an existing object only after checking its revision. Install and activate the ABAP source in this order.
+
+{ordered_links}
+
+Add the [role-search test include](src/{test.name}) after the globals are active. Run ABAP Unit for ZCL_BD_ROLE_SEARCH and record the actual counts. The expected count is four passed.
+
+Run ZBD_M1_PROBE in SE38. Start with P_ALL and expect five synthetic role rows. The [pinned M1 runbook]({runbook}) has the complete inputs, expected results and evidence template. XML files accompany the ABAP sources for repository validation.
+""",
+        encoding="utf-8",
+    )
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("destination", type=Path)
+    parser.add_argument("--revision", required=True)
+    args = parser.parse_args()
+    prepare(args.destination, args.revision)

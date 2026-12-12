@@ -2,6 +2,10 @@
 
 **NOT RUN in SAP.** This is a diagnostic route for the existing M1 gate (#7), not a new product feature or a replacement for full acceptance. The production objects under src and the generated portable report are unchanged. Baseline product source: 0e6d3932ad8f37016fb562d06c424a72145f37a5. Use the same reviewed revision for all files; do not mix versions.
 
+## Download one revision
+
+In [Repository checks](https://github.com/nfloser/SAP-basis-desk/actions/workflows/repository-checks.yml), open a passing run for `main` and download **basisdesk-m1-preflight** from its artifacts. Start with `INSTALL.md` in the archive. It names the exact source revision and gives the activation order and role-search test include. Keep that revision in the evidence record.
+
 ## 0. Environment check (no changes)
 
 - Confirm approved sandbox/development client, permitted package, namespace, and developer access for SE24/SE80, SE38 and ABAP Unit. Do not use production or overwrite existing objects. If Z names already exist, ask the owner before changing names; global objects are referenced by their exact names.
@@ -97,7 +101,7 @@ Copy into a private work note or sanitized #7 comment. **Do not post customer-sp
 | SE24/SE80/SE38 and ABAP Unit available | Not recorded |
 | Object activation (each object, exact redacted error) | Not run |
 | Native role search tests (executed / passed / failed / skipped) | Not run |
-| P01–P06 | Not run |
+| P01–P07 | Not run |
 | A01–A03 portable | Not run |
 | A12–A14 modular and tree | Not run |
 | A21 transaction | Not run |
