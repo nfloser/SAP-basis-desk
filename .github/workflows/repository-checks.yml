@@ -86,3 +86,16 @@ jobs:
           node output/index.mjs --keep-going | tee unit.log
       - name: Verify every expected test ran
         run: python3 tools/prepare_offstack.py "$RUNNER_TEMP/basisdesk-offstack" --verify-log
+  sandbox-package:
+    needs: [metadata, abap-parser, offstack-unit]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Package ordered SAP sandbox sources
+        run: python3 tools/package_local_sandbox.py basisdesk-local-sandbox.zip --revision "$(git rev-parse HEAD)"
+      - name: Upload manual sandbox package
+        uses: actions/upload-artifact@v4
+        with:
+          name: basisdesk-local-sandbox
+          path: basisdesk-local-sandbox.zip
+          if-no-files-found: error

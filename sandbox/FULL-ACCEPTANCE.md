@@ -2,7 +2,11 @@
 
 Use the same revision of this branch for every object. The reports run in a sandbox package approved for the tests. Keep screenshots and real system, role and user identifiers internal.
 
-## Install
+## Quick test of the local reader in SE38
+
+Download the **basisdesk-local-sandbox** artifact from the green Repository checks run for the candidate. Extract the source ZIP and follow its INSTALL.md. It lists the 15 production objects for `ZBD_LOCAL_CHECK` in activation order, includes selection texts and supplies the ABAP Unit includes that fit this smaller package. Use it for the direct reader and comparison checks below. The full install is still needed for Explorer navigation and the launch/return check.
+
+## Install the full Explorer package
 
 1. Download this branch as a ZIP from **Code → Download ZIP**. If abapGit is available and approved for the full sandbox package, import this branch into the approved development package. Both reports and their selection texts are part of the import.
 2. For manual installation in SE80/SE24, follow the [object order](../docs/install-order.md). Activate the 45 interfaces and classes first, then the executable reports **ZBD_LOCAL_CHECK** and **ZBD_EXPLORER**, in that order. Add test includes after their production dependencies activate. The portable demo can keep its own program name.
