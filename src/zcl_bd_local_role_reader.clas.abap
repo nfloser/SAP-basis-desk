@@ -57,15 +57,15 @@ CLASS zcl_bd_local_role_reader IMPLEMENTATION.
         ENDIF.
 
         " One exact lookup, automatic Open SQL client handling, no cross-client access.
-        " A missing COLL_AGR flag maps to initial; verify semantics in the target release.
+        " Select the flag key to distinguish a missing row from a stored blank value.
         DATA lt_raw TYPE zcl_bd_local_role_policy=>ty_raw_roles.
         rs_result-status = zif_bd_role_reader=>c_error.
-        SELECT d~agr_name f~flag_value
+        SELECT d~agr_name, f~flag_value, f~flag_type
           FROM agr_define AS d
           LEFT OUTER JOIN agr_flags AS f
             ON f~agr_name = d~agr_name AND f~flag_type = 'COLL_AGR'
-          INTO TABLE lt_raw
-          WHERE d~agr_name = is_query-role_name.
+          WHERE d~agr_name = @is_query-role_name
+          INTO TABLE @lt_raw.
         rs_result = zcl_bd_local_role_policy=>map_rows(
           is_query = is_query it_rows = lt_raw ).
       CATCH cx_root.
