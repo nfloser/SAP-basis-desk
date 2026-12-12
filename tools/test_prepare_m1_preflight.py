@@ -28,5 +28,6 @@ class M1PreflightPackageTest(unittest.TestCase):
                 self.assertEqual((ROOT / folder / name).read_bytes(), (sources / name).read_bytes())
             guide = (bundle / "INSTALL.md").read_text(encoding="utf-8")
             self.assertIn(f"/blob/{revision}/docs/m1-preflight.md", guide)
+            self.assertIn("| P_SUITE | Run all search checks |", guide)
             for index, name in enumerate(order, 1):
                 self.assertIn(f"{index}. [{name.split('.')[0].upper()}](src/{name})", guide)

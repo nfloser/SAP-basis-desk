@@ -28,7 +28,7 @@ Optional staged diagnosis before the full portable report; useful if the latter 
 
 Do not import the full provider test include at this stage: it also references membership, assignment and comparison classes. Add the [role-search test include](../src/zcl_bd_role_search.clas.testclasses.abap) to the class test include of ZCL_BD_ROLE_SEARCH and run ABAP Unit (four methods). The expected count is four passed, zero failed/skipped. Use the menu/action supported by the installed SAP release; record actual results. Do not remove tests from the final package. Add the provider integration tests only after their additional dependencies exist.
 
-Run ZBD_M1_PROBE in SE38:
+For a manual install, maintain the selection texts from INSTALL.md or the [probe text pool](../verification/zbd_m1_probe.prog.xml). Run ZBD_M1_PROBE in SE38:
 
 | ID | Input | Expected |
 | --- | --- | --- |
@@ -39,8 +39,9 @@ Run ZBD_M1_PROBE in SE38:
 | P05 | Back, rerun P_ALL | Same five rows, no error or stale display |
 | P06 | Export P_ALL (if allowed) | Five synthetic rows; no customer data |
 | P07 | P_ZERO | Zero rows for explicit DEV/000; must not behave like an omitted client filter |
+| P08 | P_SUITE (Run all search checks) | Five PASS lines with row counts 5, 3, 1, 0, 0 and a total of 5 of 5 checks passed |
 
-The probe compares the complete ordered result with explicit expected fixture rows, including system, client, role and kind, before calling the canonical ALV class. P_ZERO protects against interpreting numeric-text client 000 as an omitted parameter. The expected rows are a test oracle, not another implementation of search. Check the displayed contents, Back and export manually. An empty ALV may have release-specific behavior; capture it. No actual SAP verification is implied by CI.
+The probe compares the complete ordered result with explicit expected fixture rows, including system, client, role and kind, before calling the canonical ALV class. P_ZERO protects against interpreting numeric-text client 000 as an omitted parameter. The expected rows are a test oracle, not another implementation of search. P08 runs the five search cases in a single list. Use P01 and P05 separately to check SALV display, Back and re-entry. Check export with P06 if approved. An empty ALV may have release-specific behavior; capture it. No actual SAP verification is implied by CI.
 
 ## 2. Continue with required M1 acceptance
 
@@ -101,7 +102,7 @@ Copy into a private work note or sanitized #7 comment. **Do not post customer-sp
 | SE24/SE80/SE38 and ABAP Unit available | Not recorded |
 | Object activation (each object, exact redacted error) | Not run |
 | Native role search tests (executed / passed / failed / skipped) | Not run |
-| P01–P07 | Not run |
+| P01–P08 | Not run |
 | A01–A03 portable | Not run |
 | A12–A14 modular and tree | Not run |
 | A21 transaction | Not run |

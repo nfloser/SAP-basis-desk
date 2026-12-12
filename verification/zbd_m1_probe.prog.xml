@@ -3,6 +3,14 @@
  <asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0">
   <asx:values>
    <PROGDIR><NAME>ZBD_M1_PROBE</NAME><SUBC>1</SUBC><FIXPT>X</FIXPT><UCCHECK>X</UCCHECK></PROGDIR>
+   <TPOOL>
+    <item><ID>S</ID><KEY>P_ALL</KEY><ENTRY>List all synthetic roles</ENTRY><LENGTH>32</LENGTH></item>
+    <item><ID>S</ID><KEY>P_DEV</KEY><ENTRY>Filter to DEV client 200</ENTRY><LENGTH>32</LENGTH></item>
+    <item><ID>S</ID><KEY>P_MISS</KEY><ENTRY>Check a missing role</ENTRY><LENGTH>28</LENGTH></item>
+    <item><ID>S</ID><KEY>P_READ</KEY><ENTRY>Find the demo reader role</ENTRY><LENGTH>33</LENGTH></item>
+    <item><ID>S</ID><KEY>P_SUITE</KEY><ENTRY>Run all search checks</ENTRY><LENGTH>29</LENGTH></item>
+    <item><ID>S</ID><KEY>P_ZERO</KEY><ENTRY>Check explicit client 000</ENTRY><LENGTH>33</LENGTH></item>
+   </TPOOL>
   </asx:values>
  </asx:abap>
 </abapGit>
