@@ -2,8 +2,10 @@
 import argparse
 from pathlib import Path
 import shutil
+from xml.etree import ElementTree as ET
 
 from check_dependencies import ROOT, references, verify_demo_source, verify_order
+from check_selection_texts import check_selection_texts
 
 # Five canonical globals and the separate native diagnostic, in activation order.
 SOURCES = (
@@ -26,6 +28,16 @@ def prepare(destination, revision):
         verify_demo_source(name, code)
         graph[name] = references(code) - {name}
     verify_order(graph, order)
+
+    probe = sources[-1]
+    metadata = ET.parse(probe.with_suffix(".xml"))
+    problems = check_selection_texts(probe.read_text(encoding="utf-8"), metadata)
+    if problems:
+        raise ValueError(f"{probe.name}: {', '.join(problems)}")
+    labels = "\n".join(
+        f"| {item.findtext('KEY')} | {item.findtext('ENTRY')} |"
+        for item in metadata.findall(".//TPOOL/item") if item.findtext("ID") == "S"
+    )
 
     test = ROOT / TEST_INCLUDE
     foreign = references(test.read_text(encoding="utf-8")) - graph.keys()
@@ -55,7 +67,13 @@ Use an approved sandbox package. Create or reuse these five global objects in SE
 
 Add the [role-search test include](src/{test.name}) after the globals are active. Run ABAP Unit for ZCL_BD_ROLE_SEARCH and record the actual counts. The expected count is four passed.
 
-Run ZBD_M1_PROBE in SE38. Start with P_ALL and expect five synthetic role rows. The [pinned M1 runbook]({runbook}) has the complete inputs, expected results and evidence template. XML files accompany the ABAP sources for repository validation.
+If entered manually, maintain the probe's selection texts in SE80, then save and activate.
+
+| Field | Selection text |
+| --- | --- |
+{labels}
+
+Run ZBD_M1_PROBE in SE38 with **Run all search checks** (P_SUITE). Expect five passing checks with row counts 5, 3, 1, 0 and 0. Then use **List all synthetic roles** (P_ALL) to verify SALV displays the five rows and that Back and re-execution work. The [pinned M1 runbook]({runbook}) contains the complete test and evidence template.
 """,
         encoding="utf-8",
     )
