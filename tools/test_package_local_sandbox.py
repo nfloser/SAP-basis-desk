@@ -28,6 +28,9 @@ class SandboxPackageTest(unittest.TestCase):
                 self.assertNotIn(".abapgit.xml", files)
 
                 guide = archive.read("INSTALL.md").decode()
+                probe = "sandbox/zbd_local_ddic_check.prog.abap"
+                self.assertIn(f"[ZBD_LOCAL_DDIC_CHECK]({probe})", guide)
+                self.assertEqual((ROOT / probe).read_bytes(), archive.read(probe))
                 self.assertIn("example-revision", guide)
                 self.assertIn("| P_CMP | Compare parent composites |", guide)
                 self.assertLess(guide.index("ZIF_BD_TYPES"), guide.index("ZBD_LOCAL_CHECK"))
