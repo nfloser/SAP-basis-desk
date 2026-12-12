@@ -3,6 +3,33 @@
  <asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0">
   <asx:values>
    <PROGDIR><NAME>ZBD_EXPLORER</NAME><SUBC>1</SUBC><FIXPT>X</FIXPT><UCCHECK>X</UCCHECK></PROGDIR>
+   <TPOOL>
+    <item><ID>S</ID><KEY>P_ASSIGN</KEY><ENTRY>List user assignments</ENTRY><LENGTH>29</LENGTH></item>
+    <item><ID>S</ID><KEY>P_AUDIT</KEY><ENTRY>Simulate approval</ENTRY><LENGTH>25</LENGTH></item>
+    <item><ID>S</ID><KEY>P_BATCH</KEY><ENTRY>Preview multiple clients</ENTRY><LENGTH>32</LENGTH></item>
+    <item><ID>S</ID><KEY>P_CLNT</KEY><ENTRY>Source client</ENTRY><LENGTH>21</LENGTH></item>
+    <item><ID>S</ID><KEY>P_CMP</KEY><ENTRY>Compare role inventories</ENTRY><LENGTH>32</LENGTH></item>
+    <item><ID>S</ID><KEY>P_CTCHK</KEY><ENTRY>Check deletion transport</ENTRY><LENGTH>32</LENGTH></item>
+    <item><ID>S</ID><KEY>P_CTOBJ</KEY><ENTRY>List transport objects</ENTRY><LENGTH>30</LENGTH></item>
+    <item><ID>S</ID><KEY>P_CTS</KEY><ENTRY>List transport requests</ENTRY><LENGTH>31</LENGTH></item>
+    <item><ID>S</ID><KEY>P_DATE</KEY><ENTRY>Key date</ENTRY><LENGTH>16</LENGTH></item>
+    <item><ID>S</ID><KEY>P_DEC</KEY><ENTRY>Decision (A/R)</ENTRY><LENGTH>22</LENGTH></item>
+    <item><ID>S</ID><KEY>P_LIST</KEY><ENTRY>List roles</ENTRY><LENGTH>18</LENGTH></item>
+    <item><ID>S</ID><KEY>P_MEMB</KEY><ENTRY>List composite members</ENTRY><LENGTH>30</LENGTH></item>
+    <item><ID>S</ID><KEY>P_NEW</KEY><ENTRY>New role</ENTRY><LENGTH>16</LENGTH></item>
+    <item><ID>S</ID><KEY>P_PLAN</KEY><ENTRY>Preview role migration</ENTRY><LENGTH>30</LENGTH></item>
+    <item><ID>S</ID><KEY>P_RCLNT</KEY><ENTRY>Comparison client</ENTRY><LENGTH>25</LENGTH></item>
+    <item><ID>S</ID><KEY>P_REASON</KEY><ENTRY>Decision reason</ENTRY><LENGTH>23</LENGTH></item>
+    <item><ID>S</ID><KEY>P_REQ</KEY><ENTRY>Transport request</ENTRY><LENGTH>25</LENGTH></item>
+    <item><ID>S</ID><KEY>P_ROLE</KEY><ENTRY>Role / source role</ENTRY><LENGTH>26</LENGTH></item>
+    <item><ID>S</ID><KEY>P_RSYS</KEY><ENTRY>Comparison system (SID)</ENTRY><LENGTH>31</LENGTH></item>
+    <item><ID>S</ID><KEY>P_SELF</KEY><ENTRY>Test self-approval</ENTRY><LENGTH>26</LENGTH></item>
+    <item><ID>S</ID><KEY>P_SYS</KEY><ENTRY>Source system (SID)</ENTRY><LENGTH>27</LENGTH></item>
+    <item><ID>S</ID><KEY>P_TREE</KEY><ENTRY>Browse landscape tree</ENTRY><LENGTH>29</LENGTH></item>
+    <item><ID>S</ID><KEY>P_USAGE</KEY><ENTRY>Find parent composite roles</ENTRY><LENGTH>35</LENGTH></item>
+    <item><ID>S</ID><KEY>P_USER</KEY><ENTRY>User name</ENTRY><LENGTH>17</LENGTH></item>
+    <item><ID>S</ID><KEY>S_SCOPE</KEY><ENTRY>System/client (SID/NNN)</ENTRY><LENGTH>31</LENGTH></item>
+   </TPOOL>
   </asx:values>
  </asx:abap>
 </abapGit>
