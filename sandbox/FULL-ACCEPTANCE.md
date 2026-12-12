@@ -37,4 +37,16 @@ Record the branch commit, SAP_BASIS release and actual activation/test outcome. 
 
 After activating ZBD_LOCAL_CHECK, run ZBD_EXPLORER and select **Read local SAP data**. Leave all four system/client fields blank. You can prefill role, user and date on the first screen or enter them on the local screen. Choose the exact role, where-used, member, assignment or parent-comparison check there. F3 returns to the Explorer. Run ZBD_LOCAL_CHECK directly when diagnosing activation.
 
+## Record the result
+
+Record the output that was actually observed. Keep role names, user names and screenshots in the internal sandbox notes. Use the same revision for both reports and all class/test includes.
+
+| Check | Expected evidence |
+| --- | --- |
+| Revision and platform | Full Git SHA, SAP_BASIS release and support package, SAP GUI release, and whether abapGit or manual install was used. |
+| Activation and tests | Activation result for both reports; ABAP Unit executed, passed, failed and skipped counts. If blocked, record the affected object and exact redacted SAP message. |
+| Entry and return | Start in the Explorer, launch the local reader using **Read local SAP data**, then return with F3. Run a flat synthetic list after returning. |
+| Parent comparison | Record presence of the expected common and one-sided parents and compare against an authorized reference display. Swap the input roles; common parents stay MATCH and one-sided statuses swap. |
+| Empty versus denied | With approved test roles, verify the empty result separately from denied access. Repeat the denied test with an authorized first role and a denied second role; the comparison must show no partial list. |
+
 For a demo-only installation, use main or the portable report. The narrower [membership check](README.md) is available if only the membership reader is approved.

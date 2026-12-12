@@ -9,7 +9,7 @@ BasisDesk is a native SAP GUI explorer for inspecting roles and assignments acro
 | M3 · Authorized live reads | [#8](https://github.com/nfloser/SAP-basis-desk/issues/8) | Use approved SM59 destinations and target-side authorization. Distinguish denied, unavailable and empty responses. Verify the behavior in a sandbox. |
 | M4 · Simulated operations | [#9](https://github.com/nfloser/SAP-basis-desk/issues/9) | Preview and validate change sets reproducibly. Record decisions and demonstrate approval and audit with synthetic data. |
 
-M2 can start on the demo provider after [#1](https://github.com/nfloser/SAP-basis-desk/issues/1). M3 requires the sandbox verification in [#7](https://github.com/nfloser/SAP-basis-desk/issues/7). M4 uses the synthetic provider and can proceed independently of live connections. Productive operations form a later milestone once the supported interfaces and CTS workflow have been reviewed.
+**Feature freeze (2026-12-09):** M1 native acceptance in [#7](https://github.com/nfloser/SAP-basis-desk/issues/7) blocks further M2–M4 and production feature expansion. Already integrated preview code is retained for review; do not treat it as accepted. Productive operations form a later milestone once the supported interfaces and CTS workflow have been reviewed.
 
 ## Development and review
 
@@ -33,4 +33,8 @@ The owner explicitly requested publishing the complete synthetic demo on main be
 
 ## Integrated demo feature freeze and acceptance
 
-The current synthetic feature set includes workspace (#38), basket (#40), detail differences (#42), navigation/favorites (#44), drag/drop (#46) and whole-basket review (#48). #50 consolidates installation and acceptance. Use [the ordered object catalog](docs/install-order.md) and [the acceptance matrix](docs/acceptance.md) under #7. Prioritize actual SAP activation and defects over additional speculative features. The three live-reader drafts remain unmerged; RFC (#8), persistent audit, real approval and actual execution are separate gates, not completed by the demo. No official release before required runtime acceptance.
+The current synthetic feature set includes workspace (#38), basket (#40), detail differences (#42), navigation/favorites (#44), drag/drop (#46) and whole-basket review (#48). #50 consolidates installation and acceptance. Use [the ordered object catalog](docs/install-order.md) and [the acceptance matrix](docs/acceptance.md) under #7. Prioritize actual SAP activation and defects over additional speculative features. The integrated live-reader draft #59 remains unmerged; component PRs #31/#33/#35 are closed as superseded; RFC (#8), persistent audit, real approval and actual execution are separate gates, not completed by the demo. No official release before required runtime acceptance.
+
+## Next native verification
+
+Use [M1 preflight](docs/m1-preflight.md) to isolate the five-object foundation and SALV before broader acceptance if needed. No SAP results are recorded yet. Remediation and independent review precede further feature work.

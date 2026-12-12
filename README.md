@@ -10,7 +10,11 @@ The executable report `ZBD_EXPLORER` is the thin selection/dispatch entry point 
 
 ## Delivery status
 
-The integrated synthetic feature set is on main. The release gate is [SAP sandbox acceptance](docs/acceptance.md). The integrated live local-reader candidate remains in draft PR #59 (component reviews #31/#33/#35) and are not installed with this demo. The tested remote routing contract is available without a connected transport. Approved RFC, persistent audit, real change execution and an actual transaction code remain separate deliverables.
+The integrated synthetic feature set is on main. The release gate is [SAP sandbox acceptance](docs/acceptance.md). The integrated live local-reader candidate remains in draft PR #59 (component reviews #31/#33/#35) and is not installed with this demo. The tested remote routing contract is available without a connected transport. Approved RFC, persistent audit, real change execution and an actual transaction code remain separate deliverables.
+
+## Native acceptance first
+
+**Feature freeze:** [M1 / #7](https://github.com/nfloser/SAP-basis-desk/issues/7) blocks further product expansion. For staged native verification, the [minimal preflight](docs/m1-preflight.md) reuses five canonical global objects and a separate diagnostic report; it is optional, not a release or a substitute for the complete acceptance matrix. No native results are recorded.
 
 ## Try in an approved sandbox
 
