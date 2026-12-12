@@ -75,44 +75,25 @@ FORM compare_parents USING is_left TYPE zif_bd_role_reader=>ty_query.
     MESSAGE 'Enter a second, distinct single role for comparison' TYPE 'E'.
   ENDIF.
 
-  DATA(ls_right) = is_left.
-  ls_right-role_name = p_other.
-  DATA lo_role TYPE REF TO zif_bd_role_reader.
-  lo_role = NEW zcl_bd_local_role_reader( ).
-  DATA(ls_left_role) = lo_role->read_role( is_left ).
-  PERFORM check_status USING ls_left_role-status.
-  DATA(ls_right_role) = lo_role->read_role( ls_right ).
-  PERFORM check_status USING ls_right_role-status.
-  IF ls_left_role-roles[ 1 ]-role_kind <> 'SINGLE'
-     OR ls_right_role-roles[ 1 ]-role_kind <> 'SINGLE'.
+  DATA(lo_role) = NEW zcl_bd_local_role_reader( ).
+  DATA(lo_membership) = NEW zcl_bd_local_member_reader( ).
+  DATA(ls_result) = zcl_bd_local_member_policy=>read_parent_comparison(
+    io_roles = lo_role io_memberships = lo_membership is_left = is_left iv_other = p_other ).
+  IF ls_result-status = zcl_bd_local_member_policy=>c_not_single.
     MESSAGE 'Both roles must be single roles' TYPE 'E'.
   ENDIF.
+  PERFORM check_status USING ls_result-status.
 
-  DATA lo_membership TYPE REF TO zif_bd_membership_reader.
-  lo_membership = NEW zcl_bd_local_member_reader( ).
-  DATA(ls_left) = lo_membership->read_links( VALUE #(
-    anchor = is_left direction = zif_bd_membership_reader=>c_usage ) ).
-  IF ls_left-status <> zif_bd_role_reader=>c_empty.
-    PERFORM check_status USING ls_left-status.
-  ENDIF.
-  DATA(ls_right_links) = lo_membership->read_links( VALUE #(
-    anchor = ls_right direction = zif_bd_membership_reader=>c_usage ) ).
-  IF ls_right_links-status <> zif_bd_role_reader=>c_empty.
-    PERFORM check_status USING ls_right_links-status.
-  ENDIF.
-
-  DATA(lt_rows) = zcl_bd_local_member_policy=>compare_parents(
-    it_left = ls_left-links it_right = ls_right_links-links ).
-  IF lt_rows IS INITIAL.
+  IF ls_result-rows IS INITIAL.
     MESSAGE 'Neither role belongs to a composite role in this client' TYPE 'S'.
     RETURN.
   ENDIF.
   WRITE: / 'System:', is_left-system_id, 'Client:', is_left-client_id,
          / 'Left role:', is_left-role_name,
-         / 'Right role:', ls_right-role_name.
+         / 'Right role:', p_other.
   ULINE.
   WRITE: / 'Composite role', 35 'Membership'.
-  LOOP AT lt_rows INTO DATA(ls_row).
+  LOOP AT ls_result-rows INTO DATA(ls_row).
     WRITE: / ls_row-role_name, 35 ls_row-status.
   ENDLOOP.
 ENDFORM.

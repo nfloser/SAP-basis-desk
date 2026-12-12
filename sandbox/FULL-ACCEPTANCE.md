@@ -43,7 +43,7 @@ After activating ZBD_LOCAL_CHECK, run ZBD_EXPLORER and select **Read local SAP d
 
 ## Record the result
 
-Record the output that was actually observed. Keep role names, user names and screenshots in the internal sandbox notes. Use the same revision for both reports and all class/test includes.
+CI exercises the comparison service with stand-in readers, including denial of the second read and a reply for the wrong client. Record the actual SAP results for the same cases. Keep role names, user names and screenshots in the internal sandbox notes. Use the same revision for both reports and all class/test includes.
 
 | Check | Expected evidence |
 | --- | --- |
